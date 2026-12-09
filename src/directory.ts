@@ -42,6 +42,14 @@ const audit = (q: Queryable, orgId: string, actor: Actor, action: string, subjec
     JSON.stringify(detail),
   ]);
 
+/** Queues a push of this person or role to every product of the organization, in the caller's transaction. */
+const enqueue = (q: Queryable, orgId: string, kind: "person" | "role", id: string) =>
+  q.query(
+    `insert into scim_job (product_id, kind, subject_id) select id, $2, $3 from product where org_id = $1
+     on conflict (product_id, kind, subject_id) where done_at is null do update set next_at = now()`,
+    [orgId, kind, id],
+  );
+
 const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
 
 /** Organizations, people and roles. Every change writes an audit row in the same transaction. */
@@ -135,8 +143,13 @@ export class Directory {
         [personId],
       );
       if (!p) throw new Refused("no such person");
-      await q.query("delete from role_holder where person_id = $1", [personId]);
+      const held = await q.query<{ role_id: string }>(
+        "delete from role_holder where person_id = $1 returning role_id",
+        [personId],
+      );
       await audit(q, p.org_id, actor, "person.deactivate", personId);
+      await enqueue(q, p.org_id, "person", personId);
+      for (const { role_id } of held) await enqueue(q, p.org_id, "role", role_id);
     });
   }
 
@@ -148,6 +161,7 @@ export class Directory {
         [orgId, label, directoryGroupId ? "directory" : "local", directoryGroupId ?? null],
       );
       await audit(q, orgId, actor, "role.create", r!.id, { label });
+      await enqueue(q, orgId, "role", r!.id);
       return r!;
     });
   }
@@ -157,6 +171,7 @@ export class Directory {
       const r = await this.liveRole(q, roleId);
       await q.query("update role set label = $2 where id = $1", [roleId, label]);
       await audit(q, r.org_id, actor, "role.rename", roleId, { from: r.label, to: label });
+      await enqueue(q, r.org_id, "role", roleId);
     });
   }
 
@@ -167,6 +182,7 @@ export class Directory {
       await q.query("delete from role_holder where role_id = $1", [roleId]);
       await q.query("update role set deleted_at = now() where id = $1", [roleId]);
       await audit(q, r.org_id, actor, "role.delete", roleId);
+      await enqueue(q, r.org_id, "role", roleId);
     });
   }
 
@@ -185,7 +201,10 @@ export class Directory {
         "insert into role_holder (role_id, person_id) values ($1, $2) on conflict do nothing returning 1",
         [roleId, personId],
       );
-      if (added.length) await audit(q, r.org_id, actor, "role.grant", roleId, { person: personId });
+      if (added.length) {
+        await audit(q, r.org_id, actor, "role.grant", roleId, { person: personId });
+        await enqueue(q, r.org_id, "role", roleId);
+      }
     });
   }
 
@@ -201,7 +220,10 @@ export class Directory {
         roleId,
         personId,
       ]);
-      if (gone.length) await audit(q, r.org_id, actor, "role.revoke", roleId, { person: personId });
+      if (gone.length) {
+        await audit(q, r.org_id, actor, "role.revoke", roleId, { person: personId });
+        await enqueue(q, r.org_id, "role", roleId);
+      }
     });
   }
 
