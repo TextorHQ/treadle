@@ -60,6 +60,12 @@ export class Directory {
     return this.db.tx(async (q) => {
       const [org] = await q.query<Org>("insert into org (name) values ($1) returning id, name", [name]);
       await audit(q, org!.id, actor, "org.create", org!.id, { name });
+      const [admins] = await q.query<{ id: string }>(
+        "insert into role (org_id, label, source, admins) values ($1, 'Admins', 'local', true) returning id",
+        [org!.id],
+      );
+      await audit(q, org!.id, actor, "role.create", admins!.id, { label: "Admins" });
+      await enqueue(q, org!.id, "role", admins!.id);
       return org!;
     });
   }
@@ -151,6 +157,11 @@ export class Directory {
         [personId],
       );
       if (!p) throw new Refused("no such person");
+      const [admins] = await q.query<{ id: string }>(
+        "select id from role where org_id = $1 and admins and deleted_at is null",
+        [p.org_id],
+      );
+      if (admins) await this.keepAnAdmin(q, admins.id, personId, actor);
       const held = await q.query<{ role_id: string }>(
         "delete from role_holder where person_id = $1 returning role_id",
         [personId],
@@ -192,6 +203,7 @@ export class Directory {
   async deleteRole(roleId: string, actor: Actor) {
     await this.db.tx(async (q) => {
       const r = await this.liveRole(q, roleId);
+      if (r.admins) throw new Refused("the Admins role cannot be deleted");
       await q.query("delete from role_holder where role_id = $1", [roleId]);
       await q.query("update role set deleted_at = now() where id = $1", [roleId]);
       await audit(q, r.org_id, actor, "role.delete", roleId);
@@ -229,6 +241,7 @@ export class Directory {
       if (!r) throw new Refused("no such role");
       if ((r.source === "directory") !== actor.startsWith("directory:"))
         throw new Refused("a role is fed by its directory or edited by an admin, never both");
+      await this.keepAnAdmin(q, roleId, personId, actor);
       const gone = await q.query("delete from role_holder where role_id = $1 and person_id = $2 returning 1", [
         roleId,
         personId,
@@ -248,10 +261,11 @@ export class Directory {
     return rows.map((r) => r.person_id);
   }
 
-  async auditLog(orgId: string) {
-    return this.db.query<{ actor: string; action: string; subject: string; detail: Record<string, unknown> }>(
-      "select actor, action, subject, detail from audit where org_id = $1 order by id",
-      [orgId],
+  async auditLog(orgId: string, opts: { newestFirst?: boolean; limit?: number } = {}) {
+    return this.db.query<{ at: string; actor: string; action: string; subject: string; detail: Record<string, unknown> }>(
+      `select at, actor, action, subject, detail from audit where org_id = $1
+       order by id ${opts.newestFirst ? "desc" : "asc"} limit $2`,
+      [orgId, opts.limit ?? 10_000],
     );
   }
 
@@ -321,9 +335,94 @@ export class Directory {
     });
   }
 
+  /**
+   * An organization always keeps at least one admin, so it can never lock itself out.
+   * Its directory is the exception: a leaver loses everything, as least privilege demands.
+   */
+  private async keepAnAdmin(q: Queryable, roleId: string, personId: string, actor: Actor) {
+    if (actor.startsWith("directory:")) return;
+    const [r] = await q.query<{ admins: boolean }>("select admins from role where id = $1", [roleId]);
+    if (!r?.admins) return;
+    const holds = await q.query("select 1 from role_holder where role_id = $1 and person_id = $2", [roleId, personId]);
+    if (!holds.length) return;
+    const others = await q.query(
+      `select 1 from role_holder h join person p on p.id = h.person_id
+       where h.role_id = $1 and h.person_id <> $2 and p.active`,
+      [roleId, personId],
+    );
+    if (!others.length) throw new Refused("an organization keeps at least one admin");
+  }
+
+  /** True when the person is active and holds their organization's Admins role now. */
+  async isAdmin(personId: string) {
+    const rows = await this.db.query(
+      `select 1 from person p join role r on r.org_id = p.org_id and r.admins and r.deleted_at is null
+       join role_holder h on h.role_id = r.id and h.person_id = p.id
+       where p.id = $1 and p.active`,
+      [personId],
+    );
+    return rows.length > 0;
+  }
+
+  async adminsRole(orgId: string) {
+    const [r] = await this.db.query<{ id: string }>(
+      "select id from role where org_id = $1 and admins and deleted_at is null",
+      [orgId],
+    );
+    return r!.id;
+  }
+
+  /** Adds a person before their first sign-in, so an admin can give them roles. Verified domains only. */
+  async invite(orgId: string, email: string, actor: Actor, name?: string): Promise<string> {
+    if (!(await this.emailVerified(orgId, email)))
+      throw new Refused("this email is not on a domain the organization has verified");
+    return this.db.tx(async (q) => {
+      const taken = await q.query("select 1 from person where org_id = $1 and lower(email) = lower($2)", [
+        orgId,
+        email,
+      ]);
+      if (taken.length) throw new Refused("this person is already here");
+      const [p] = await q.query<{ id: string }>(
+        "insert into person (org_id, email, name) values ($1, $2, $3) returning id",
+        [orgId, email, name ?? null],
+      );
+      await audit(q, orgId, actor, "person.create", p!.id, { email, via: "invite" });
+      return p!.id;
+    });
+  }
+
+  people(orgId: string) {
+    return this.db.query<Person & { roles: string[] }>(
+      `select p.id, p.org_id, p.email, p.name, p.active,
+         coalesce(array_agg(r.label order by r.label) filter (where r.id is not null), '{}') as roles
+       from person p
+       left join role_holder h on h.person_id = p.id
+       left join role r on r.id = h.role_id and r.deleted_at is null
+       where p.org_id = $1 group by p.id order by p.active desc, lower(p.email)`,
+      [orgId],
+    );
+  }
+
+  roles(orgId: string) {
+    return this.db.query<Role & { admins: boolean; holders: number }>(
+      `select r.id, r.org_id, r.label, r.source, r.admins, count(h.person_id)::int as holders
+       from role r left join role_holder h on h.role_id = r.id
+       where r.org_id = $1 and r.deleted_at is null group by r.id order by r.admins desc, lower(r.label)`,
+      [orgId],
+    );
+  }
+
+  async role(roleId: string) {
+    const [r] = await this.db.query<Role & { admins: boolean; deleted_at: string | null }>(
+      "select id, org_id, label, source, admins, deleted_at from role where id = $1",
+      [roleId],
+    );
+    return r && !r.deleted_at ? r : undefined;
+  }
+
   private async liveRole(q: Queryable, roleId: string) {
-    const [r] = await q.query<Role & { deleted_at: string | null }>(
-      "select id, org_id, label, source, deleted_at from role where id = $1",
+    const [r] = await q.query<Role & { deleted_at: string | null; admins: boolean }>(
+      "select id, org_id, label, source, deleted_at, admins from role where id = $1",
       [roleId],
     );
     if (!r || r.deleted_at) throw new Refused("no such role");

@@ -28,6 +28,7 @@ beforeEach(async () => {
     { name: "Mordant", scimUrl: "https://product.test/scim/v2/", scimToken: "product-token" },
     admin,
   );
+  await feed.runDue(); // The organization's Admins role goes first.
 });
 afterEach(() => db.close());
 
@@ -71,7 +72,7 @@ describe("scim feed", () => {
     await dir.renameRole(role.id, "Pay", admin);
     await feed.runDue();
     expect(product.role(role.id)).toEqual({ label: "Pay", holders: ["ana@acme.test"] });
-    expect(product.groups.size).toBe(1);
+    expect(product.groups.size).toBe(2); // Admins and this role
   });
 
   it("deletes a deleted role at the product", async () => {
@@ -114,7 +115,7 @@ describe("scim feed", () => {
     await db.query("delete from scim_link");
     await dir.grant(role.id, ana, admin);
     await feed.runDue();
-    expect(product.groups.size).toBe(1);
+    expect(product.groups.size).toBe(2); // Admins and this role
     expect(product.role(role.id)?.holders).toEqual(["ana@acme.test"]);
   });
 });
