@@ -1,0 +1,26 @@
+---
+// A home page section with the margin rail. The section is a two-row grid, so the number and
+// the label share a baseline on the first row, and the stitch starts beside the heading on the
+// second. Read top to bottom, the stitch words spell the `thread` set in index.astro. The same part as the Textor site.
+import Stitch from "./Stitch.astro";
+
+interface Props {
+  id?: string;
+  n: number;
+  word: string;
+  label: string;
+  class?: string;
+}
+const { id, n, word, label, class: cls } = Astro.props;
+---
+
+<section id={id} class:list={["sec", cls]} aria-labelledby={id ? `${id}-head` : undefined}>
+  <span class="rail-n" aria-hidden="true">{String(n).padStart(2, "0")}</span>
+  <p class="kicker">{label}</p>
+  <div class="rail" aria-hidden="true">
+    <Stitch text={word} vertical unit={5} class="rail-stitch" hidden />
+  </div>
+  <div class="sec-body">
+    <slot />
+  </div>
+</section>

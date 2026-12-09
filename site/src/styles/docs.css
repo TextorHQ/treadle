@@ -1,0 +1,70 @@
+/* The docs, in the Textor brand. Starlight's theme variables are pointed at the shared tokens.
+ * Starlight names the text end of its scale "white" in both themes. */
+:root,
+:root[data-theme="light"] {
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: color-mix(in oklab, var(--ink) 88%, var(--paper));
+  --sl-color-gray-2: var(--muted);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: color-mix(in oklab, var(--muted) 60%, var(--paper));
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--raised);
+  --sl-color-gray-7: color-mix(in oklab, var(--raised) 50%, var(--paper));
+  --sl-color-black: var(--paper);
+  --sl-color-accent-low: var(--selected);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--ink);
+  --sl-color-text-accent: var(--ink);
+  --sl-color-bg-nav: var(--paper);
+  --sl-color-bg-sidebar: var(--paper);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-font: var(--font-sans);
+  --sl-font-system-mono: var(--font-mono);
+  /* Textor sets nothing a reader needs below 15 px, and body text at 17 px. */
+  --sl-text-xs: 0.9375rem;
+  --sl-text-sm: 0.9375rem;
+  --sl-text-base: 1.0625rem;
+  --sl-text-body: 1.0625rem;
+  --sl-line-height: 1.6;
+  --sl-line-height-headings: 1.12;
+  --sl-content-width: 44rem;
+  --sl-nav-height: 4.5rem;
+  --sl-shadow-sm: none; --sl-shadow-md: none; --sl-shadow-lg: none;
+}
+::selection { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+
+/* Headings are Fraunces, as on the Textor site. */
+h1, h2, h3, h4, .sl-markdown-content :is(h1, h2, h3, h4) { font-family: var(--font-display); font-weight: 600; font-synthesis: none; letter-spacing: -0.01em; text-wrap: balance; }
+h1#_top { font-size: clamp(2.5rem, 3.5vw + 1.25rem, 4rem); line-height: 1.04; }
+.sl-markdown-content h2 { font-size: clamp(1.625rem, 1vw + 1.25rem, 2.125rem); margin-top: 3rem; }
+.sl-markdown-content h3 { font-size: 1.375rem; }
+.sl-markdown-content :is(p, li) { text-wrap: pretty; }
+.sl-markdown-content a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+.sl-markdown-content a:hover { text-decoration-thickness: 2px; }
+
+/* The top bar: the logo, a hairline under it, and no fill. */
+header.header { border-bottom: 1px solid var(--line); background: var(--paper); }
+.site-title img { height: 28px; width: auto; }
+
+/* The sidebar: the current page is ink on the raised ground with a strong edge, the way a list starts on the Textor site. */
+.sidebar-pane { border-inline-end: 1px solid var(--line); }
+nav.sidebar a { border-radius: 2px; color: var(--muted); }
+nav.sidebar a:hover { color: var(--ink); }
+nav.sidebar a[aria-current="page"], nav.sidebar a[aria-current="page"]:hover { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--ink); }
+
+/* Square corners at 2px everywhere, and the page's own line weights. */
+.sl-markdown-content :is(pre, code, table, blockquote), .expressive-code, .expressive-code :is(pre, figure, .frame), starlight-theme-select select, site-search button, .pagination-links a { border-radius: 2px !important; }
+.sl-markdown-content :not(pre) > code { background: var(--raised); border: 0; padding: 0.1em 0.3em; }
+.sl-markdown-content table { display: table; width: 100%; border-top: 1.5px solid var(--ink); }
+.sl-markdown-content :is(th, td) { border-bottom: 1px solid var(--line); padding: 0.75rem 1rem 0.75rem 0; }
+.sl-markdown-content th { font-weight: 600; text-align: start; }
+.sl-markdown-content tr:nth-child(2n):not(:where(.not-content *)) { background: none; }
+.sl-markdown-content blockquote { border-inline-start: 3px solid var(--ink); padding-inline-start: 1.25rem; font-size: 1.1875rem; }
+.pagination-links a { border: 1.5px solid var(--line); box-shadow: none; }
+.pagination-links a:hover { border-color: var(--ink); }
+site-search button { border: 1px solid var(--line); background: transparent; }
+.right-sidebar { border-inline-start: 1px solid var(--line); }
+.right-sidebar a[aria-current="true"] { color: var(--ink); font-weight: 600; }
