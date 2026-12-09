@@ -47,7 +47,7 @@ export function describe(e: AuditEntry, n: Names): string {
     case "person.create":
       return `Added ${d.email ?? n.person(e.subject)}${d.via === "directory" ? " from the directory" : d.via === "sign-in" ? " at first sign-in" : ""}`;
     case "person.sign_in":
-      return "Signed in";
+      return d.via === "email" ? "Signed in with a code sent by email" : d.via === "company" ? "Signed in through the company" : "Signed in";
     case "person.sign_out":
       return `Signed ${n.person(e.subject)} out everywhere`;
     case "person.deactivate":

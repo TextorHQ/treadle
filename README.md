@@ -4,7 +4,7 @@ Accounts, people, roles and sign-in for every Textor product. A company connects
 
 A treadle is the loom pedal that decides which threads lift. What you hold decides what opens.
 
-Status: early. The OpenID Connect provider, organizations, people and roles, sign-in through WorkOS, the SCIM feed to products, directory sync, the admin screens and back-channel logout work; email-code sign-in and a live WorkOS test come next. To run it yourself, see [docs/self-hosting.md](docs/self-hosting.md). The plan is in [docs/brief.md](docs/brief.md), and the contract products build against is in [docs/contract.md](docs/contract.md). Docs: [treadle.textorhq.com](https://treadle.textorhq.com).
+Status: early. The OpenID Connect provider, organizations, people and roles, sign-in through WorkOS, the SCIM feed to products, directory sync, the admin screens and back-channel logout work; email-code sign-in works; a live WorkOS test comes next. To run it yourself, see [docs/self-hosting.md](docs/self-hosting.md). The plan is in [docs/brief.md](docs/brief.md), and the contract products build against is in [docs/contract.md](docs/contract.md). Docs: [treadle.textorhq.com](https://treadle.textorhq.com).
 
 ## What it does
 

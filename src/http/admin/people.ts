@@ -74,7 +74,7 @@ ${
 <dl class="facts">
   <div><dt>Email</dt><dd>${esc(p.email)}</dd></div>
   <div><dt>State</dt><dd><span class="tag">${personState(p)}</span></dd></div>
-  <div><dt>Signs in with</dt><dd>${p.idp_subject ? "Company sign-in" : "Not yet"}</dd></div>
+  <div><dt>Signs in with</dt><dd>${p.idp_subject ? (p.idp_subject.startsWith("email:") ? "A code sent by email" : "Company sign-in") : "Not yet"}</dd></div>
   <div><dt>Member since</dt><dd>${when(p.created_at)}</dd></div>
   <div><dt>Last signed in</dt><dd>${ago(p.last_sign_in_at)}</dd></div>
   <div><dt>Treadle id</dt><dd><code>${esc(p.id)}</code> <span class="muted">Products see this as the person's id.</span></dd></div>

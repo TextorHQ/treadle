@@ -45,6 +45,8 @@ export interface SignIn {
   email: string;
   idpSubject: string;
   name?: string;
+  /** How they proved it, for the audit log. */
+  via?: "company" | "email";
 }
 
 export class Refused extends Error {}
@@ -219,7 +221,7 @@ export class Directory {
       }
       if (!p!.active) throw new Refused("this person has been deactivated");
       await q.query("update person set last_sign_in_at = now() where id = $1", [p!.id]);
-      await audit(q, s.orgId, p!.id, "person.sign_in", p!.id);
+      await audit(q, s.orgId, p!.id, "person.sign_in", p!.id, s.via ? { via: s.via } : {});
       return p!;
     });
   }

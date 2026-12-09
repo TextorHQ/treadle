@@ -5,6 +5,7 @@ import { createTreadle } from "../src/server.js";
 import { Sealer } from "../src/seal.js";
 import type { ClientMetadata } from "oidc-provider";
 import type { Upstream } from "../src/upstream.js";
+import type { Mailer } from "../src/mail.js";
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -23,7 +24,7 @@ export const CLIENT = {
 };
 
 /** Starts Treadle on a free port with a fake upstream that signs in whoever the email hint names. */
-export async function startTreadle(opts: { db?: Db; sealer?: Sealer; clients?: ClientMetadata[] } = {}) {
+export async function startTreadle(opts: { db?: Db; sealer?: Sealer; clients?: ClientMetadata[]; mailer?: Mailer; now?: () => Date } = {}) {
   const port = await freePort();
   const issuer = `http://127.0.0.1:${port}`;
   const db = opts.db ?? (await openDb({ inMemory: true }));
@@ -43,7 +44,7 @@ export async function startTreadle(opts: { db?: Db; sealer?: Sealer; clients?: C
   /** DNS TXT records the fake lookup answers with, by domain. */
   const txt = new Map<string, string[][]>();
   const lookup = async (name: string) => txt.get(name) ?? [];
-  const t = { issuer, db, txt, orgId: "", ...(await createTreadle({ issuer, db, sealer: opts.sealer ?? testSealer(), clients: opts.clients ?? [CLIENT], upstream, lookup, upstreamName: "WorkOS" })) };
+  const t = { issuer, db, txt, orgId: "", ...(await createTreadle({ issuer, db, sealer: opts.sealer ?? testSealer(), clients: opts.clients ?? [CLIENT], upstream, mailer: opts.mailer, now: opts.now, lookup, upstreamName: "WorkOS" })) };
   await new Promise<void>((r) => t.server.listen(port, "127.0.0.1", r));
   if (!opts.db) {
     const org = await t.directory.createOrg("Acme", "system");
@@ -129,4 +130,12 @@ export async function redeem(issuer: string, code: string, verifier: string) {
     }),
   });
   return { status: res.status, body: (await res.json()) as Record<string, string> };
+}
+
+/** A mailer that keeps what it was asked to send. No socket is opened. */
+export class FakeMailer implements Mailer {
+  sent: { to: string; subject: string; text: string }[] = [];
+  async send(mail: { to: string; subject: string; text: string }) {
+    this.sent.push(mail);
+  }
 }

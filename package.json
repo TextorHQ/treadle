@@ -22,12 +22,14 @@
     "@hono/node-server": "2.1.11",
     "@textorhq/loom": "github:TextorHQ/loom#3f6ae29cc0cf68edb6b5bd024d843c7615c9e067",
     "hono": "4.13.24",
+    "nodemailer": "10.6.6",
     "oidc-provider": "9.16.1",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
+    "@types/nodemailer": "8.0.2",
     "@types/oidc-provider": "9.16.0",
     "@types/pg": "8.23.1",
     "jose": "6.3.1",
