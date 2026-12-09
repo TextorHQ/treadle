@@ -51,7 +51,7 @@ describe("roles", () => {
   });
 
   it("lets only the directory change a directory role", async () => {
-    const role = await dir.createRole(orgId, "Engineering", "directory:d1", "group-1");
+    const role = await dir.createRole(orgId, "Engineering", "directory:d1", { directoryId: "d1", groupId: "group-1" });
     await expect(dir.grant(role.id, ben, ana)).rejects.toThrow(/never both/);
     await dir.grant(role.id, ben, "directory:d1");
     await expect(dir.revoke(role.id, ben, ana)).rejects.toThrow(/never both/);
