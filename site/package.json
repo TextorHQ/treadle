@@ -1,0 +1,21 @@
+{
+  "name": "treadle-site",
+  "private": true,
+  "type": "module",
+  "description": "The Treadle docs site, published to GitHub Pages at treadle.textorhq.com.",
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "logo": "node ../scripts/logo.mjs",
+    "dev": "npm run sync && astro dev",
+    "build": "npm run sync && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "@textorhq/loom": "github:TextorHQ/loom#3f6ae29cc0cf68edb6b5bd024d843c7615c9e067",
+    "astro": "7.4.14"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,45 @@
+---
+// The running stitch: a phrase written in Morse code as short and long stitches.
+// Short stitch = dot, long stitch = dash. Same rule as the Textor site and TextorHQ/brand source/morse.cjs.
+// `vertical` runs the stitch down the page, for the margin rail.
+interface Props {
+  text: string;
+  class?: string;
+  unit?: number;
+  vertical?: boolean;
+  /** Hide from screen readers when the page says the phrase in words nearby. */
+  hidden?: boolean;
+}
+const { text, class: cls = "stitch", unit = 6, vertical = false, hidden = false } = Astro.props;
+const code: Record<string, string> = {
+  A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....", I: "..", J: ".---", K: "-.-", L: ".-..", M: "--",
+  N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-", U: "..-", V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
+  "-": "-....-",
+};
+const thick = unit * 1.6;
+const marks: { at: number; len: number }[] = [];
+let at = 0;
+for (const word of text.toUpperCase().split(/\s+/)) {
+  for (const ch of word) {
+    for (const s of code[ch] ?? "") {
+      const len = (s === "." ? 1.6 : 4) * unit;
+      marks.push({ at, len });
+      at += len + unit;
+    }
+    at += 2 * unit;
+  }
+  at += 4 * unit;
+}
+const length = Math.max(...marks.map((m) => m.at + m.len));
+const [w, h] = vertical ? [thick, length] : [length, thick];
+---
+
+<svg class={cls} viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={`aspect-ratio: ${w} / ${h}`} {...(hidden ? { "aria-hidden": "true" } : { role: "img", "aria-label": `A stitched line that spells “${text}” in Morse code` })} fill="currentColor">
+  {marks.map((m) =>
+    vertical ? (
+      <rect x={0} y={m.at} width={thick} height={m.len} rx={thick / 2} />
+    ) : (
+      <rect x={m.at} y={0} width={m.len} height={thick} rx={thick / 2} />
+    ),
+  )}
+</svg>

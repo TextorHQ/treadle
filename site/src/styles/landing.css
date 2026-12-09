@@ -1,0 +1,173 @@
+/* Treadle's front page, in the Textor brand, the same as Mordant's. The layout is the Textor site's (TextorHQ/website, src/styles/site.css):
+ * a margin rail down the left, with each section's number and one word of the running stitch. Top to bottom
+ * the stitch spells "leavers lose access at once" and ends at Treadle's mark, the treadle. When the Textor site's rules change,
+ * copy the change here. Colours, faces, sizes and steps come from Loom, through tokens.css. */
+
+/* The gap under each section. Loom has no token for it: it is this page's rhythm, the same as the Textor site's. */
+:root { --section-gap: var(--space-10); }
+@media (max-width: 60rem) { :root { --section-gap: var(--space-9); } }
+@media (max-width: 40rem) { :root { --section-gap: var(--space-8); } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: var(--space-7); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: var(--corner); }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; font-synthesis: none; letter-spacing: -0.01em; line-height: 1.08; text-wrap: balance; overflow-wrap: break-word; }
+p { margin: 0; text-wrap: pretty; }
+ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img, svg { display: block; }
+img { max-width: 100%; height: auto; }
+code, pre { font-family: var(--font-mono); font-size: 0.9375rem; }
+:not(pre) > code { padding: 0.1em 0.3em; background: var(--raised); border-radius: var(--corner); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.skip { position: absolute; left: var(--space-4); top: var(--space-4); z-index: 10; padding: var(--space-3) var(--space-4); background: var(--ink); color: var(--paper); font-weight: 600; transform: translateY(-300%); }
+.skip:focus-visible { transform: none; }
+.only-dark { display: none; }
+@media (prefers-color-scheme: dark) { .only-light { display: none; } .only-dark { display: block; } }
+
+/* ---------- shared pieces ---------- */
+.kicker { font-size: var(--text-label); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lead { font-size: var(--text-lead); line-height: 1.5; color: var(--muted); max-width: 46ch; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-5);
+  border: var(--stroke-strong) solid var(--ink); border-radius: var(--corner);
+  background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
+}
+.button:hover { background: var(--muted); border-color: var(--muted); }
+.button-quiet { background: transparent; color: var(--ink); }
+.button-quiet:hover { background: var(--raised); border-color: var(--ink); }
+.link-more { display: inline-flex; align-items: center; min-height: var(--tap); margin-top: var(--space-5); font-weight: 600; }
+.note { margin-top: var(--space-4); color: var(--muted); font-size: var(--text-sm); max-width: 62ch; }
+.after { margin-top: var(--space-7); font-size: var(--text-lg); max-width: 52ch; }
+pre { margin: 0; padding: var(--space-5); max-width: 56rem; background: var(--panel); color: var(--on-panel); border-radius: var(--corner); overflow-x: auto; line-height: 1.6; }
+
+/* ---------- nav ---------- */
+.nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding-block: var(--space-4); }
+.nav-home { display: inline-flex; align-items: center; min-height: var(--tap); }
+.nav-home img { height: 32px; width: auto; }
+.nav ul { display: flex; gap: var(--space-2); }
+.nav a:not(.nav-home) { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: var(--space-3); color: var(--muted); font-size: var(--text-sm); text-decoration: none; white-space: nowrap; }
+.nav a:not(.nav-home):hover { color: var(--ink); text-decoration: underline; }
+
+/* ---------- the rail ----------
+ * Each section is a two-row grid. Row 1: the number and the label, on one baseline.
+ * Row 2: the stitch beside the section body. The rule above each section spans the body column only. */
+.sec {
+  display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: baseline;
+  padding-top: var(--space-8);
+  background: linear-gradient(var(--line), var(--line)) no-repeat right top / calc(100% - var(--rail)) var(--stroke-hair);
+}
+.rail-n, .kicker { font-size: var(--text-label); line-height: 1.6; }
+.rail-n { grid-column: 1; grid-row: 1; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sec > .kicker { grid-column: 2; grid-row: 1; }
+.rail { grid-column: 1; grid-row: 2; align-self: start; padding-top: var(--space-5); }
+.rail-stitch { display: block; width: 8px; height: auto; margin-left: 4px; color: var(--ink); }
+.sec-body { grid-column: 2; grid-row: 2; align-self: start; min-width: 0; padding-block: var(--space-5) var(--section-gap); }
+
+.head { display: grid; gap: var(--space-4); margin-bottom: var(--space-7); }
+.head h2 { font-size: var(--text-section); max-width: 22ch; }
+.head p { font-size: var(--text-lead); line-height: 1.5; color: var(--muted); max-width: 52ch; }
+
+/* ---------- hero ---------- */
+.sec.hero { background: none; padding-top: var(--space-9); }
+.hero h1 { font-size: var(--text-display); line-height: 1; letter-spacing: -0.02em; max-width: 13ch; }
+.hero-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-6) var(--space-8); margin-top: var(--space-8); }
+
+/* ---------- the seams: two open standards, side by side ---------- */
+.seams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.seams > li { display: grid; align-content: start; gap: var(--space-2); padding-top: var(--space-5); border-top: 3px solid var(--ink); }
+.seams h3 { font-size: var(--text-title); }
+.seams p { color: var(--muted); }
+.seam-std { font-weight: 600; font-size: var(--text-sm); color: var(--ink) !important; }
+
+/* ---------- the rule ---------- */
+.rule-body { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; }
+.demo { display: grid; gap: var(--space-5); padding: var(--space-7); background: var(--card); border: var(--stroke-hair) solid var(--line); border-radius: var(--corner); }
+.demo figcaption { font-weight: 600; font-size: var(--text-sm); color: var(--muted); }
+.memory { padding-left: var(--space-4); border-left: 3px solid var(--ink); }
+.memory p { font-family: var(--font-serif); font-size: 1.5rem; line-height: 1.3; }
+.memory footer { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.rooms { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.rooms legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.rooms input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.rooms label {
+  position: relative; display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--space-4);
+  border: var(--stroke-strong) solid var(--line-strong); border-radius: var(--corner); cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease), color var(--dur-short) var(--ease);
+}
+.rooms label:hover { background: var(--raised); }
+.rooms label:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); font-weight: 600; }
+.rooms label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.verdict { min-height: 3.2em; }
+.verdict .ok { color: var(--ok); }
+.verdict .bad { color: var(--bad); }
+.demo:has(input[value="holds"]:checked) .verdict[data-room="left"],
+.demo:has(input[value="left"]:checked) .verdict[data-room="holds"] { display: none; }
+.ways { border-bottom: var(--stroke-hair) solid var(--line); }
+.ways div { padding-block: var(--space-4); border-top: var(--stroke-hair) solid var(--line); }
+.ways div:first-child { border-top: var(--stroke-strong) solid var(--ink); }
+.ways dt { font-weight: 600; }
+.ways dd { color: var(--muted); }
+
+/* ---------- agents ---------- */
+.tools { display: grid; grid-template-columns: max-content minmax(0, 1fr); max-width: 56rem; margin-top: var(--space-6); border-top: var(--stroke-strong) solid var(--ink); }
+.tools div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--space-6); padding-block: var(--space-3); border-bottom: var(--stroke-hair) solid var(--line); }
+.tools dd { color: var(--muted); }
+
+/* ---------- the end: the name, the mark, the ask ---------- */
+.rail-mark { display: flex; align-self: center; }
+.end > .kicker { align-self: center; }
+.rail-mark img { width: 28px; height: auto; margin-left: -10px; }
+.end-body { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; }
+.end-name { display: grid; gap: var(--space-4); }
+.end-name h2 { font-size: var(--text-section); max-width: 14ch; }
+.end-name p { font-size: var(--text-lg); color: var(--muted); max-width: 44ch; }
+.end-panel { display: grid; gap: var(--space-5); padding: var(--space-7); background: var(--panel); color: var(--on-panel); border-radius: var(--corner); }
+.end-panel h3 { font-size: var(--text-title); max-width: 20ch; }
+.end-panel p { color: var(--on-panel-muted); }
+.end-panel :focus-visible { outline-color: var(--on-panel); }
+.button-panel { background: var(--on-panel); border-color: var(--on-panel); color: #0b0a0a; }
+.button-panel:hover { background: var(--on-panel-muted); border-color: var(--on-panel-muted); }
+.button-panel-quiet { background: transparent; border-color: var(--on-panel); color: var(--on-panel); }
+.button-panel-quiet:hover { background: var(--panel-line); border-color: var(--on-panel); }
+
+/* ---------- footer ---------- */
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-5) var(--space-6); align-items: center; padding-block: var(--space-7); border-top: var(--stroke-hair) solid var(--line); color: var(--muted); font-size: var(--text-sm); }
+.foot-brand { display: grid; gap: var(--space-3); }
+.foot-brand img { height: 28px; width: auto; }
+.foot-brand a { color: var(--ink); }
+.foot ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin-inline: calc(-1 * var(--space-2)); }
+.foot nav a { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: var(--space-2); color: var(--muted); }
+.foot nav a:hover { color: var(--ink); }
+
+/* ---------- narrower screens ---------- */
+@media (max-width: 72rem) {
+  .seams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-7) var(--space-6); }
+  .rule-body, .end-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+}
+@media (max-width: 48rem) {
+  .nav .nav-section { display: none; }
+  .seams { grid-template-columns: minmax(0, 1fr); }
+  .demo, .end-panel { padding: var(--space-6); }
+  .tools { grid-template-columns: minmax(0, 1fr); }
+  .tools div { gap: 0; }
+  .foot { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .sec { padding-top: var(--space-7); }
+  .sec.hero { padding-top: var(--space-8); }
+  .rail-stitch { width: 6px; margin-left: 2px; }
+  .rail-mark img { width: 22px; margin-left: -8px; }
+  .actions .button { flex: 1 1 100%; }
+  .nav ul { gap: 0; }
+  .nav a:not(.nav-home) { padding-inline: var(--space-2); }
+}

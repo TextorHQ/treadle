@@ -1,0 +1,199 @@
+---
+import "../styles/tokens.css";
+import "../styles/landing.css";
+import Section from "../components/Section.astro";
+
+const base = import.meta.env.BASE_URL;
+const repo = "https://github.com/TextorHQ/treadle";
+const textor = "https://textorhq.com";
+const mordant = "https://docs.mordant.app";
+const doc = (slug: string) => `${base}${slug}/`;
+
+// The rail words, top to bottom. One word for each numbered section, so the stitch says what Treadle promises.
+const thread = "leavers lose access at once";
+const words = thread.split(" ");
+
+const seams = [
+  { name: "Sign-in", standard: "OpenID Connect", says: "A product trusts one issuer. It gets a stable subject, an email and the company. For Textor hosted, Treadle is that issuer." },
+  { name: "Roles", standard: "SCIM 2.0", says: "Treadle pushes people and groups to each product. A group becomes a role. A removal arrives within about a minute." },
+];
+
+const owns = [
+  { name: "Companies", detail: "A company, its verified domains, its members and their account level." },
+  { name: "Sign-in", detail: "Each company's SAML or OIDC connection, and email sign-in for small accounts." },
+  { name: "Roles", detail: "Flat roles. An admin edits a role, or a company's directory feeds it. Never both." },
+  { name: "The log", detail: "Every grant, removal and sync, with who did it. You can export all of it." },
+];
+
+const principles = [
+  { name: "Least privilege", does: "A removal takes effect at once, everywhere." },
+  { name: "Fail closed", does: "If a directory link breaks, the role holds nobody until someone puts it right." },
+  { name: "Nothing hidden", does: "Every change is logged and shown, with who made it." },
+  { name: "Flat roles", does: "No nesting until a customer proves the need." },
+  { name: "Open seams", does: "OpenID Connect, SCIM 2.0 and OAuth 2.1. No private seam." },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Treadle: who you are, and what you may open</title>
+    <meta
+      name="description"
+      content="Accounts, people, roles and sign-in for every Textor product. A company connects its identity provider once. OpenID Connect and SCIM at every seam."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F5F4F2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B0A0A" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+
+    <header class="nav container">
+      <a class="nav-home" href={base} aria-label="Treadle, home">
+        <img class="only-light" src={`${base}logo.svg`} alt="" width="176" height="32" />
+        <img class="only-dark" src={`${base}logo-dark.svg`} alt="" width="176" height="32" />
+      </a>
+      <nav aria-label="Site">
+        <ul>
+          <li><a href={doc("brief")}>Docs</a></li>
+          <li class="nav-section"><a href={doc("icons")}>The mark</a></li>
+          <li><a href={repo}>GitHub</a></li>
+          <li class="nav-section"><a href={textor}>Textor</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main" class="page container">
+      <Section n={1} word={words[0]} label="A Textor project" class="hero">
+        <h1>Who you are, and what you may open.</h1>
+        <div class="hero-foot">
+          <p class="lead">Treadle holds accounts, people, roles and sign-in for every Textor product. A company connects its identity provider once, and every product knows who a person is and which roles they hold.</p>
+          <div class="actions">
+            <a class="button" href={doc("brief")}>Read the plan</a>
+            <a class="button button-quiet" href={repo}>Follow on GitHub</a>
+          </div>
+        </div>
+      </Section>
+
+      <Section id="rule" n={2} word={words[1]} label="The rule">
+        <div class="head">
+          <h2 id="rule-head">When you leave a role, what it holds is gone for you</h2>
+          <p>At once, everywhere, your own view included. Sign-in alone can't do this, because an agent never signs in again. So Treadle pushes each removal to every product.</p>
+        </div>
+        <div class="rule-body">
+          <figure class="demo" aria-labelledby="demo-caption">
+            <figcaption id="demo-caption">Try the rule</figcaption>
+            <blockquote class="memory">
+              <p>The Q3 budget is cut by a tenth.</p>
+              <footer>Kept in Mordant for the Finance role.</footer>
+            </blockquote>
+            <fieldset class="rooms">
+              <legend>Bob</legend>
+              <label><input type="radio" name="role" value="holds" checked /> Holds Finance</label>
+              <label><input type="radio" name="role" value="left" /> Left Finance a minute ago</label>
+            </fieldset>
+            <p class="verdict" data-room="holds">
+              <strong class="ok">Recalled.</strong> Bob holds the role, so Bob's agent can see it.
+            </p>
+            <p class="verdict" data-room="left">
+              <strong class="bad">Not found.</strong> Treadle pushed the removal. The next recall leaves it out.
+            </p>
+          </figure>
+          <dl class="ways">
+            {owns.map((o) => (
+              <div>
+                <dt>{o.name}</dt>
+                <dd>{o.detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <a class="link-more" href={doc("brief")}>What Treadle owns</a>
+      </Section>
+
+      <Section id="seams" n={3} word={words[2]} label="The seams">
+        <div class="head">
+          <h2 id="seams-head">Two open standards, and nothing else</h2>
+          <p>A product talks to Treadle only through OpenID Connect and SCIM 2.0. So it works the same against Treadle or against your own provider: Keycloak, Okta or Entra.</p>
+        </div>
+        <ol class="seams">
+          {seams.map((s) => (
+            <li>
+              <h3>{s.name}</h3>
+              <p class="seam-std">{s.standard}</p>
+              <p>{s.says}</p>
+            </li>
+          ))}
+        </ol>
+        <p class="after">Mordant is the first product to use it. <a href={mordant}>Mordant's docs</a> show the other side of each seam.</p>
+      </Section>
+
+      <Section id="principles" n={4} word={words[3]} label="Principles">
+        <div class="head">
+          <h2 id="principles-head">Built to fail closed</h2>
+          <p>These come before any feature. A change to what one of them means needs a maintainer's yes in the pull request.</p>
+        </div>
+        <dl class="tools">
+          {principles.map((p) => (
+            <div>
+              <dt>{p.name}</dt>
+              <dd>{p.does}</dd>
+            </div>
+          ))}
+        </dl>
+        <a class="link-more" href={`${repo}/blob/main/AGENTS.md`}>The rules for contributors</a>
+      </Section>
+
+      <Section id="status" n={5} word={words[4]} label="Status">
+        <div class="head">
+          <h2 id="status-head">Not built yet. The plan is public.</h2>
+          <p>First comes the contract: the claims and the SCIM profile a Textor product must accept. Then the smallest working path: one company, one connection, sign-in to Mordant, one directory group that becomes a role, and a removal that stops a recall.</p>
+        </div>
+        <a class="link-more" href={doc("brief")}>First steps</a>
+      </Section>
+
+      <section id="name" class="sec end" aria-labelledby="name-head">
+        <span class="rail-n rail-mark" aria-hidden="true">
+          <img src={`${base}mark.svg`} alt="" width="40" height="40" class="only-light" />
+          <img src={`${base}mark-dark.svg`} alt="" width="40" height="40" class="only-dark" />
+        </span>
+        <p class="kicker">The name</p>
+        <div class="sec-body end-body">
+          <div class="end-name">
+            <h2 id="name-head">A treadle is the pedal under a loom.</h2>
+            <p>Press it and the threads tied to it lift, and only those. Treadle does that for a company: the roles you hold decide what opens for you. Our mark is a treadle lifting one piece of cloth.</p>
+            <p>The stitches on this page spell “{thread}” in Morse code: a short stitch for a dot, a long one for a dash.</p>
+          </div>
+          <div class="end-panel">
+            <h3>Built in the open by Textor.</h3>
+            <p>The plan, the issues and the reasons behind each choice are public. The service is AGPL-3.0, and client libraries will be Apache 2.0.</p>
+            <div class="actions">
+              <a class="button button-panel" href={repo}>Treadle on GitHub</a>
+              <a class="button button-panel-quiet" href={doc("contributing")}>Contributing</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot container">
+      <div class="foot-brand">
+        <img class="only-light" src={`${base}logo.svg`} alt="Treadle" width="154" height="28" />
+        <img class="only-dark" src={`${base}logo-dark.svg`} alt="Treadle" width="154" height="28" />
+        <p>Who you are, and what you may open. A <a href={textor}>Textor</a> project.</p>
+      </div>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href={doc("brief")}>Docs</a></li>
+          <li><a href={doc("contributing")}>Contributing</a></li>
+          <li><a href={repo}>GitHub</a></li>
+          <li><a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0</a></li>
+        </ul>
+      </nav>
+    </footer>
+  </body>
+</html>
