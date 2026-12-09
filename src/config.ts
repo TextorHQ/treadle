@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+const Client = z.object({
+  client_id: z.string().min(1),
+  client_secret: z.string().min(32).optional(),
+  redirect_uris: z.array(z.url()).min(1),
+  token_endpoint_auth_method: z.enum(["client_secret_basic", "private_key_jwt", "none"]).default("client_secret_basic"),
+  backchannel_logout_uri: z.url().optional(),
+});
+
+const Config = z.object({
+  ISSUER: z.url(),
+  PORT: z.coerce.number().int().default(8080),
+  DATABASE_URL: z.string().optional(),
+  DATA_DIR: z.string().default("./data"),
+  /** The products that sign people in, as a JSON list of OpenID Connect client settings. */
+  TREADLE_CLIENTS: z
+    .string()
+    .default("[]")
+    .transform((s) => z.array(Client).parse(JSON.parse(s))),
+});
+
+export type Config = z.infer<typeof Config>;
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => Config.parse(env);

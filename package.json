@@ -1,0 +1,36 @@
+{
+  "name": "@textorhq/treadle",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Accounts, people, roles and sign-in for every Textor product",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "design": "node scripts/logo.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.24",
+    "oidc-provider": "9.16.1",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/oidc-provider": "9.16.0",
+    "@types/pg": "8.23.1",
+    "jose": "6.3.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
