@@ -15,6 +15,7 @@ import type { TxtLookup } from "./directory.js";
 import { secret } from "./oidc/keys.js";
 import { randomBytes } from "node:crypto";
 import { createProvider } from "./oidc/provider.js";
+import { loadSealer, type Sealer } from "./seal.js";
 import { ScimFeed } from "./scim/feed.js";
 import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
@@ -26,6 +27,8 @@ const own = /^\/(healthz$|sso\/|interaction\/|assets\/|(admin|account|instance)(
 export async function createTreadle(opts: {
   issuer: string;
   db: Db;
+  /** Seals what the database must not hold in the clear. */
+  sealer: Sealer;
   clients: ClientMetadata[];
   upstream: Upstream;
   /** The company sign-in's name, such as "WorkOS", when there is one. */
@@ -34,10 +37,11 @@ export async function createTreadle(opts: {
   lookup?: TxtLookup;
 }) {
   const directory = new Directory(opts.db);
-  const feed = new ScimFeed(opts.db);
+  const feed = new ScimFeed(opts.db, opts.sealer);
+  await feed.sealPlainTokens();
   // Treadle's own pages are a client of Treadle's own provider, like any product.
-  const clientSecret = await secret(opts.db, "self.client.secret", () => randomBytes(32).toString("base64url"));
-  const sessionKey = await secret(opts.db, "self.session.key", () => randomBytes(32).toString("base64url"));
+  const clientSecret = await secret(opts.db, opts.sealer, "self.client.secret", () => randomBytes(32).toString("base64url"));
+  const sessionKey = await secret(opts.db, opts.sealer, "self.session.key", () => randomBytes(32).toString("base64url"));
   const selfClient: ClientMetadata = {
     client_id: SELF_CLIENT_ID,
     client_secret: clientSecret,
@@ -46,6 +50,7 @@ export async function createTreadle(opts: {
   const provider = await createProvider({
     issuer: opts.issuer,
     db: opts.db,
+    sealer: opts.sealer,
     directory,
     clients: [...opts.clients, selfClient],
   });
@@ -72,6 +77,7 @@ export async function createTreadle(opts: {
     instanceApp({
       issuer: opts.issuer,
       db: opts.db,
+      sealer: opts.sealer,
       directory,
       clientSecret,
       sessionKey,
@@ -102,9 +108,13 @@ const noUpstream: Upstream = {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadConfig();
   const db = await openDb({ databaseUrl: config.DATABASE_URL, dataDir: config.DATA_DIR });
+  if (config.DATABASE_URL && !config.TREADLE_KEY)
+    console.warn("TREADLE_KEY is not set: the key is a file in DATA_DIR. If that folder does not last, everything sealed is lost. Set TREADLE_KEY.");
+  const sealer = loadSealer({ key: config.TREADLE_KEY, dataDir: config.DATA_DIR });
   const { server, feed, directory } = await createTreadle({
     issuer: config.ISSUER,
     db,
+    sealer,
     clients: config.TREADLE_CLIENTS,
     upstream:
       config.WORKOS_CLIENT_ID && config.WORKOS_API_KEY

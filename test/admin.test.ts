@@ -161,8 +161,8 @@ describe("admin pages", () => {
     const id = /\/admin\/products\/([0-9a-f-]{36})\/token/.exec(res.html)![1]!;
     const replaced = await b.post(`${t.issuer}/admin/products/${id}/token`, res.html, { scim_token: "u".repeat(32) });
     expect(replaced.html).toContain("Replaced the token for Mordant.");
-    const [row] = await t.db.query<{ scim_token: string }>("select scim_token from product where id = $1", [id]);
-    expect(row!.scim_token).toBe("u".repeat(32));
+    const [row] = await t.db.query("select * from product where id = $1", [id]);
+    expect(JSON.stringify(row)).not.toContain("u".repeat(32));
   });
 
   it("download the log as CSV and JSON, safe for spreadsheets", async () => {

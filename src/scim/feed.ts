@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "../db/index.js";
 import type { Actor } from "../directory.js";
+import type { Sealer } from "../seal.js";
 
 const USER = "urn:ietf:params:scim:schemas:core:2.0:User";
 const GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group";
@@ -18,7 +20,7 @@ interface Product {
   id: string;
   org_id: string;
   scim_url: string;
-  scim_token: string;
+  scim_token_sealed: string;
 }
 
 export interface ProductStatus {
@@ -54,15 +56,31 @@ export class ScimFeed {
 
   constructor(
     private db: Db,
+    private sealer: Sealer,
     private fetcher: typeof fetch = fetch,
   ) {}
 
+  private tokenContext = (productId: string) => `product:${productId}:scim_token`;
+
+  /** Seals any token a product still holds in the clear, from before tokens were sealed. Safe to repeat. */
+  async sealPlainTokens() {
+    const rows = await this.db.query<{ id: string; scim_token: string }>(
+      "select id, scim_token from product where scim_token is not null",
+    );
+    for (const r of rows)
+      await this.db.query(
+        "update product set scim_token_sealed = $2, scim_token = null where id = $1 and scim_token = $3",
+        [r.id, this.sealer.seal(r.scim_token, this.tokenContext(r.id)), r.scim_token],
+      );
+  }
+
   /** Connects a product's SCIM server to an organization and queues every role for it. */
   async addProduct(orgId: string, p: { name: string; scimUrl: string; scimToken: string }, actor: Actor) {
+    const id = randomUUID();
     return this.db.tx(async (q) => {
       const [row] = await q.query<{ id: string }>(
-        "insert into product (org_id, name, scim_url, scim_token) values ($1, $2, $3, $4) returning id",
-        [orgId, p.name, p.scimUrl.replace(/\/+$/, ""), p.scimToken],
+        "insert into product (id, org_id, name, scim_url, scim_token_sealed) values ($1, $2, $3, $4, $5) returning id",
+        [id, orgId, p.name, p.scimUrl.replace(/\/+$/, ""), this.sealer.seal(p.scimToken, this.tokenContext(id))],
       );
       await q.query(
         "insert into audit (org_id, actor, action, subject, detail) values ($1, $2, 'product.add', $3, $4)",
@@ -97,7 +115,7 @@ export class ScimFeed {
     for (const job of jobs) {
       try {
         const [product] = await this.db.query<Product>(
-          "select id, org_id, scim_url, scim_token from product where id = $1",
+          "select id, org_id, scim_url, scim_token_sealed from product where id = $1",
           [job.product_id],
         );
         if (product) await (job.kind === "role" ? this.pushRole(product, job.subject_id) : this.pushPerson(product, job.subject_id));
@@ -143,10 +161,10 @@ export class ScimFeed {
   /** Swaps the token Treadle sends to a product, and tries every waiting push again now. */
   async replaceToken(orgId: string, productId: string, token: string, actor: Actor) {
     await this.db.tx(async (q) => {
-      const rows = await q.query("update product set scim_token = $3 where id = $2 and org_id = $1 returning 1", [
+      const rows = await q.query("update product set scim_token_sealed = $3, scim_token = null where id = $2 and org_id = $1 returning 1", [
         orgId,
         productId,
-        token,
+        this.sealer.seal(token, this.tokenContext(productId)),
       ]);
       if (!rows.length) throw new Error("no such product");
       await q.query("update scim_job set next_at = now() where product_id = $1 and done_at is null", [productId]);
@@ -318,11 +336,20 @@ export class ScimFeed {
     return hit ? String(hit.id) : undefined;
   }
 
+  /** Opens the token just before use. If it will not open, nothing is sent. */
+  private token(p: Product) {
+    try {
+      return this.sealer.open(p.scim_token_sealed, this.tokenContext(p.id));
+    } catch (err) {
+      throw new Error(`the SCIM token will not open, so nothing was sent: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   private async call(p: Product, method: string, path: string, body?: object, allow: number[] = []) {
     const res = await this.fetcher(`${p.scim_url}${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${p.scim_token}`,
+        authorization: `Bearer ${this.token(p)}`,
         accept: "application/scim+json",
         ...(body ? { "content-type": "application/scim+json" } : {}),
       },
