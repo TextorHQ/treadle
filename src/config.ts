@@ -20,12 +20,16 @@ const Config = z.object({
   /** WorkOS, for company sign-in. Optional: without it, Treadle needs another upstream. */
   WORKOS_CLIENT_ID: z.string().optional(),
   WORKOS_API_KEY: z.string().optional(),
+  /** A mail server, such as smtps://user:pass@host:465 or smtp://host:587. Turns on sign-in by a code sent by email. */
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
+  /** The address code mail comes from. Needed when SMTP_URL is set. */
+  MAIL_FROM: z.email().optional(),
   /** The products that sign people in, as a JSON list of OpenID Connect client settings. */
   TREADLE_CLIENTS: z
     .string()
     .default("[]")
     .transform((s) => z.array(Client).parse(JSON.parse(s))),
-});
+}).refine((c) => !c.SMTP_URL || c.MAIL_FROM, { message: "MAIL_FROM is needed when SMTP_URL is set", path: ["MAIL_FROM"] });
 
 export type Config = z.infer<typeof Config>;
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => Config.parse(env);

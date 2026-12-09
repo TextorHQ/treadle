@@ -53,7 +53,7 @@ describe("workos upstream", () => {
 
   it("turns the WorkOS profile into a sign-in for the linked organization", async () => {
     const s = await upstream().finish(new URLSearchParams({ code: "good-code", state: "uid-1" }));
-    expect(s).toEqual({ orgId, email: "ana@acme.test", idpSubject: "workos:prof_1", name: "Ana Lima" });
+    expect(s).toEqual({ orgId, email: "ana@acme.test", idpSubject: "workos:prof_1", via: "company", name: "Ana Lima" });
     expect(calls[0]).toEqual({
       url: "https://api.workos.com/sso/token",
       body: { client_id: "client_1", client_secret: "sk_test", grant_type: "authorization_code", code: "good-code" },

@@ -70,6 +70,6 @@ export class WorkosUpstream implements Upstream {
       : [];
     if (!org) throw new Refused("this sign-in does not belong to an organization here");
     const name = profile.name ?? ([profile.first_name, profile.last_name].filter(Boolean).join(" ") || undefined);
-    return { orgId: org.id, email: profile.email, idpSubject: `workos:${profile.id}`, ...(name ? { name } : {}) };
+    return { orgId: org.id, email: profile.email, idpSubject: `workos:${profile.id}`, via: "company", ...(name ? { name } : {}) };
   }
 }

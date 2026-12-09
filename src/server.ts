@@ -21,6 +21,9 @@ import { ScimFeed } from "./scim/feed.js";
 import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
 import type { Upstream } from "./upstream.js";
+import { smtpMailer, type Mailer } from "./mail.js";
+import { EmailCode } from "./upstreams/email-code.js";
+import { RoutedUpstream } from "./upstreams/route.js";
 
 const own = /^\/(healthz$|sso\/|interaction\/|assets\/|(admin|account|instance)(\/|$))/;
 
@@ -31,7 +34,12 @@ export async function createTreadle(opts: {
   /** Seals what the database must not hold in the clear. */
   sealer: Sealer;
   clients: ClientMetadata[];
+  /** Company sign-in. */
   upstream: Upstream;
+  /** Sends the codes for email sign-in. Without it, email sign-in is off. */
+  mailer?: Mailer;
+  /** The time, which a test can move. */
+  now?: () => Date;
   /** The company sign-in's name, such as "WorkOS", when there is one. */
   upstreamName?: string;
   directorySync?: boolean;
@@ -59,7 +67,9 @@ export async function createTreadle(opts: {
   });
   const logout = new LogoutFeed(opts.db, provider);
   const clientNames = new Map(opts.clients.map((c) => [c.client_id, String(c.client_name ?? c.client_id)]));
-  const app = createApp({ provider, directory, upstream: opts.upstream, clientNames });
+  const emailCode = opts.mailer ? new EmailCode(opts.db, opts.sealer, opts.mailer, opts.now) : undefined;
+  const upstream = emailCode ? new RoutedUpstream(opts.db, opts.upstream, emailCode) : opts.upstream;
+  const app = createApp({ provider, directory, upstream, emailCode, clientNames });
   assets(app);
   app.route(
     "/",
@@ -130,6 +140,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             redirectUri: new URL("/sso/callback", config.ISSUER).toString(),
           })
         : noUpstream,
+    mailer: config.SMTP_URL ? smtpMailer(config.SMTP_URL, config.MAIL_FROM!) : undefined,
     upstreamName: config.WORKOS_CLIENT_ID && config.WORKOS_API_KEY ? "WorkOS" : undefined,
     directorySync: Boolean(config.WORKOS_API_KEY),
   });
