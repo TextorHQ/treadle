@@ -218,6 +218,7 @@ export class Directory {
           [s.orgId, s.email, s.name ?? null, s.idpSubject],
         );
         await audit(q, s.orgId, "system", "person.create", p!.id, { email: s.email, via: "sign-in" });
+        await enqueue(q, s.orgId, "person", p!.id);
       }
       if (!p!.active) throw new Refused("this person has been deactivated");
       await q.query("update person set last_sign_in_at = now() where id = $1", [p!.id]);
@@ -419,6 +420,7 @@ export class Directory {
         [u.orgId, u.email, u.name ?? null],
       );
       await audit(q, u.orgId, actor, "person.create", row!.id, { email: u.email, via: "directory" });
+      await enqueue(q, u.orgId, "person", row!.id);
       return row!.id;
     });
   }
@@ -538,6 +540,7 @@ export class Directory {
         [orgId, email, name ?? null],
       );
       await audit(q, orgId, actor, "person.create", p!.id, { email, via: "invite" });
+      await enqueue(q, orgId, "person", p!.id);
       return p!.id;
     });
   }
