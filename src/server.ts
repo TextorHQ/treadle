@@ -16,6 +16,7 @@ import { secret } from "./oidc/keys.js";
 import { randomBytes } from "node:crypto";
 import { createProvider } from "./oidc/provider.js";
 import { loadSealer, type Sealer } from "./seal.js";
+import { LogoutFeed } from "./oidc/logout.js";
 import { ScimFeed } from "./scim/feed.js";
 import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
@@ -36,7 +37,9 @@ export async function createTreadle(opts: {
   directorySync?: boolean;
   lookup?: TxtLookup;
 }) {
-  const directory = new Directory(opts.db);
+  // Products that gave a logout address hear of every removal; Treadle's own client never does.
+  const logoutClients = opts.clients.filter((c) => c.backchannel_logout_uri).map((c) => c.client_id);
+  const directory = new Directory(opts.db, logoutClients);
   const feed = new ScimFeed(opts.db, opts.sealer);
   await feed.sealPlainTokens();
   // Treadle's own pages are a client of Treadle's own provider, like any product.
@@ -54,6 +57,7 @@ export async function createTreadle(opts: {
     directory,
     clients: [...opts.clients, selfClient],
   });
+  const logout = new LogoutFeed(opts.db, provider);
   const clientNames = new Map(opts.clients.map((c) => [c.client_id, String(c.client_name ?? c.client_id)]));
   const app = createApp({ provider, directory, upstream: opts.upstream, clientNames });
   assets(app);
@@ -63,6 +67,8 @@ export async function createTreadle(opts: {
       issuer: opts.issuer,
       directory,
       feed,
+      logout,
+      clientNames,
       clientSecret,
       sessionKey,
       lookup: opts.lookup ?? resolveTxt,
@@ -93,7 +99,7 @@ export async function createTreadle(opts: {
     if (own.test(new URL(req.url ?? "/", "http://x").pathname)) return pages(req, res);
     return oidc(req, res);
   });
-  return { server, directory, provider, feed };
+  return { server, directory, provider, feed, logout };
 }
 
 const noUpstream: Upstream = {
@@ -111,7 +117,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (config.DATABASE_URL && !config.TREADLE_KEY)
     console.warn("TREADLE_KEY is not set: the key is a file in DATA_DIR. If that folder does not last, everything sealed is lost. Set TREADLE_KEY.");
   const sealer = loadSealer({ key: config.TREADLE_KEY, dataDir: config.DATA_DIR });
-  const { server, feed, directory } = await createTreadle({
+  const { server, feed, logout, directory } = await createTreadle({
     issuer: config.ISSUER,
     db,
     sealer,
@@ -128,6 +134,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     directorySync: Boolean(config.WORKOS_API_KEY),
   });
   feed.start();
+  logout.start();
   if (config.WORKOS_API_KEY) new DirectorySync(db, directory, { apiKey: config.WORKOS_API_KEY }).start();
   server.listen(config.PORT, () => console.log(`treadle listening on ${config.PORT} as ${config.ISSUER}`));
 }

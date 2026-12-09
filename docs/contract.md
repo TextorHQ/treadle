@@ -43,7 +43,7 @@ Rules:
 - **Organization.** If the product serves more than one organization and `org_id` is missing or names an organization it does not know, it must refuse the sign-in. If an instance serves one organization (a common self-hosted case), the product may be set up with that organization and ignore the claim.
 - **Email is not proof.** WorkOS passes on the email a company's provider reports and does not check it. Treadle sets `email_verified` itself, from verified domains, before it issues the token.
 - **Unknown claims** are ignored, never an error.
-- **Sign-out.** The product should accept [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html). Treadle sends a logout token when a person is removed from an organization, on top of the SCIM change.
+- **Sign-out.** The product should accept [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html). Treadle sends a logout token when a person is removed from an organization, on top of the SCIM change. The token names the person by `sub` and carries no `sid`, so the product must end all of that person's sessions. Treadle posts it to the client's `backchannel_logout_uri` and tries again for a day if the product does not answer 200 or 204.
 
 ## 2. Roles: SCIM 2.0
 

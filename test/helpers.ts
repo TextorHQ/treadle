@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { openDb, type Db } from "../src/db/index.js";
 import { createTreadle } from "../src/server.js";
 import { Sealer } from "../src/seal.js";
+import type { ClientMetadata } from "oidc-provider";
 import type { Upstream } from "../src/upstream.js";
 
 const freePort = () =>
@@ -22,7 +23,7 @@ export const CLIENT = {
 };
 
 /** Starts Treadle on a free port with a fake upstream that signs in whoever the email hint names. */
-export async function startTreadle(opts: { db?: Db; sealer?: Sealer } = {}) {
+export async function startTreadle(opts: { db?: Db; sealer?: Sealer; clients?: ClientMetadata[] } = {}) {
   const port = await freePort();
   const issuer = `http://127.0.0.1:${port}`;
   const db = opts.db ?? (await openDb({ inMemory: true }));
@@ -42,7 +43,7 @@ export async function startTreadle(opts: { db?: Db; sealer?: Sealer } = {}) {
   /** DNS TXT records the fake lookup answers with, by domain. */
   const txt = new Map<string, string[][]>();
   const lookup = async (name: string) => txt.get(name) ?? [];
-  const t = { issuer, db, txt, orgId: "", ...(await createTreadle({ issuer, db, sealer: opts.sealer ?? testSealer(), clients: [CLIENT], upstream, lookup, upstreamName: "WorkOS" })) };
+  const t = { issuer, db, txt, orgId: "", ...(await createTreadle({ issuer, db, sealer: opts.sealer ?? testSealer(), clients: opts.clients ?? [CLIENT], upstream, lookup, upstreamName: "WorkOS" })) };
   await new Promise<void>((r) => t.server.listen(port, "127.0.0.1", r));
   if (!opts.db) {
     const org = await t.directory.createOrg("Acme", "system");

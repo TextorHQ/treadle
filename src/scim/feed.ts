@@ -44,7 +44,7 @@ interface Job {
 }
 
 /** Seconds to wait before the next try: 5, 10, 20 … up to an hour. */
-const backoff = (attempts: number) => Math.min(5 * 2 ** attempts, 3600);
+export const backoff = (attempts: number) => Math.min(5 * 2 ** attempts, 3600);
 
 /**
  * Pushes who holds which role to each product's SCIM server, as docs/contract.md describes.

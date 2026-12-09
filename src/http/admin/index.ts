@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { Directory, TxtLookup } from "../../directory.js";
+import type { LogoutFeed } from "../../oidc/logout.js";
 import type { ScimFeed } from "../../scim/feed.js";
 import { ownSignIn, session } from "../own-sign-in.js";
 import { shell } from "../ui.js";
@@ -21,6 +22,9 @@ export interface Admin {
 export interface AdminDeps {
   directory: Directory;
   feed: ScimFeed;
+  logout: LogoutFeed;
+  /** Product names by client id. */
+  clientNames: Map<string, string>;
   /** Looks up DNS TXT records, to prove a domain. */
   lookup: TxtLookup;
   /** The company sign-in this server has, such as "WorkOS", or undefined. */

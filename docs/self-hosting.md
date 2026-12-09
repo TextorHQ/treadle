@@ -30,14 +30,14 @@ Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organ
 
 Anyone can see their own roles, sessions and history at `{ISSUER}/account`, and download it as JSON.
 
-Deactivating a person, or signing them out everywhere, ends their sessions and tokens at once.
+Deactivating a person, or signing them out everywhere, ends their sessions and tokens at once. Each product with a `backchannel_logout_uri` also gets a logout token, so it can end its own sessions. If the product does not answer 200 or 204, Treadle tries again, at longer and longer gaps, for a day. The person's page in the admin screens shows which products were told.
 
 ## Settings
 
 | Variable | Needed | What it does |
 |---|---|---|
 | `ISSUER` | yes | The public address products use as the OpenID Connect issuer. Products read `{ISSUER}/.well-known/openid-configuration`. |
-| `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `client_name` (shown on the sign-in page), `token_endpoint_auth_method` and `backchannel_logout_uri`. The `client_id` `treadle` is taken by Treadle's own pages. Use `"token_endpoint_auth_method": "none"` for phone apps. |
+| `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `client_name` (shown on the sign-in page), `token_endpoint_auth_method` and `backchannel_logout_uri` (where Treadle posts a logout token; the address must be reachable from Treadle, private networks included). The `client_id` `treadle` is taken by Treadle's own pages. Use `"token_endpoint_auth_method": "none"` for phone apps. |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | no | Turn on company sign-in and Directory Sync through WorkOS. Add `{ISSUER}/sso/callback` as a redirect URI in WorkOS. Treadle reads directory changes from the WorkOS Events API every five seconds. Without them, no one can sign in yet; email sign-in comes later. |
 | `DATABASE_URL` | no | A Postgres connection string. Without it, Treadle keeps an embedded database in `DATA_DIR`. |
 | `TREADLE_KEY` | no, but set it with `DATABASE_URL` | 32 random bytes in base64url, such as the output of `node -p "crypto.randomBytes(32).toString('base64url')"`. Treadle seals with it the SCIM tokens it holds for products, its signing keys, its cookie keys and its own client secrets. Without it, Treadle reads `treadle.key` in `DATA_DIR`, and makes that file on first start. With `DATABASE_URL` set, always set `TREADLE_KEY` too: if `DATA_DIR` does not last, the key file is lost on the next deploy, and with it everything Treadle sealed. Treadle warns at start when it is missing. A key of any other length is refused. |

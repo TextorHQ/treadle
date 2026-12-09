@@ -7,7 +7,7 @@ import { admin, adminPage, type AdminDeps } from "./index.js";
 
 const STATES = ["Active", "Invited", "Deactivated"] as const;
 
-export function people(app: Hono, { directory, feed }: AdminDeps) {
+export function people(app: Hono, { directory, feed, logout, clientNames }: AdminDeps) {
   app.get("/admin/people", async (c) => {
     const a = admin(c);
     const all = await directory.people(a.org_id);
@@ -56,10 +56,11 @@ ${
     const a = admin(c);
     const p = await directory.person(c.req.param("id"));
     if (!p || p.org_id !== a.org_id) return c.redirect(`/admin/people?bad=${encodeURIComponent("no such person")}`);
-    const [held, roles, status, sessions, history, names] = await Promise.all([
+    const [held, roles, status, logouts, sessions, history, names] = await Promise.all([
       directory.heldRoles(p.id),
       directory.roles(a.org_id),
       feed.subjectStatus(a.org_id, p.id),
+      logout.status(p.id),
       directory.sessions(p.id),
       directory.auditLog(a.org_id, { about: p.id, newestFirst: true, limit: 20 }),
       namesFor(directory, feed, a.org_id),
@@ -123,6 +124,17 @@ ${
       ? `<ul class="stack">${sessions.map((s) => `<li>Since ${when(s.since)}, until ${when(s.expires)}</li>`).join("")}</ul>
   <form method="post" action="${base}/sign-out">${csrfField(c)}<button class="button-quiet" type="submit">Sign out everywhere</button></form>`
       : `<p class="muted">No open sessions.</p>`
+  }
+  ${
+    logouts.length
+      ? `<ul class="stack">${logouts
+          .map((l) => {
+            const name = esc(clientNames.get(l.client_id) ?? l.client_id);
+            const err = l.last_error ? ` · <code>${esc(l.last_error)}</code>` : "";
+            return `<li>${name}: ${l.gave_up ? `<strong>Failed</strong>, gave up after a day${err}` : l.waiting ? `<strong>Waiting</strong>${err}` : `Told to end their sessions ${ago(l.reached)}`}</li>`;
+          })
+          .join("")}</ul>`
+      : ""
   }
 </section>
 <section class="stack" aria-labelledby="history">

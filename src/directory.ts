@@ -96,11 +96,23 @@ const enqueue = (q: Queryable, orgId: string, kind: "person" | "role", id: strin
     [orgId, kind, id],
   );
 
+/** Queues a back-channel logout of this person to every product that asked for one, in the caller's transaction. */
+const queueLogouts = (q: Queryable, clientIds: string[], personId: string) =>
+  q.query(
+    `insert into logout_job (client_id, person_id) select unnest($1::text[]), $2
+     on conflict (client_id, person_id) where done_at is null do update set next_at = now(), attempts = 0, created_at = now()`,
+    [clientIds, personId],
+  );
+
 const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
 
 /** Organizations, people and roles. Every change writes an audit row in the same transaction. */
 export class Directory {
-  constructor(private db: Db) {}
+  /** `logoutClients` are the ids of the products that gave a `backchannel_logout_uri`. */
+  constructor(
+    private db: Db,
+    private logoutClients: string[] = [],
+  ) {}
 
   /**
    * Makes an organization with its Admins role. The first one made this way on an empty Treadle,
@@ -240,6 +252,7 @@ export class Directory {
       );
       // Their sessions, grants and tokens go too, so no product keeps them signed in.
       await q.query("delete from oidc_store where payload->>'accountId' = $1", [personId]);
+      await queueLogouts(q, this.logoutClients, personId);
       await audit(q, p.org_id, actor, "person.deactivate", personId);
       await enqueue(q, p.org_id, "person", personId);
       for (const { role_id } of held) await enqueue(q, p.org_id, "role", role_id);
@@ -595,6 +608,7 @@ export class Directory {
       const [p] = await q.query<{ org_id: string }>("select org_id from person where id = $1", [personId]);
       if (!p) throw new Refused("no such person");
       await q.query("delete from oidc_store where payload->>'accountId' = $1", [personId]);
+      await queueLogouts(q, this.logoutClients, personId);
       await audit(q, p.org_id, actor, "person.sign_out", personId);
     });
   }
