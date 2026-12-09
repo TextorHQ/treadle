@@ -38,6 +38,10 @@ A self-hoster points the same two seams at their own provider (Keycloak, Okta, E
 2. Write the contract as a short spec: the OIDC claims and SCIM profile a Textor product must accept.
 3. Build the smallest working path: one organization, one WorkOS connection, sign-in to Mordant, one directory group that becomes a Mordant role, and a removal that stops a recall.
 
+## Decisions
+
+- **Host:** Treadle runs at `treadle.textorhq.com` for now (Owen, Dec 9, 2026).
+
 ## Open questions for Owen
 
 - Is Treadle self-hostable, or hosted by Textor only?
