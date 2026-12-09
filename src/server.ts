@@ -6,6 +6,7 @@ import { openDb, type Db } from "./db/index.js";
 import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
 import { adminApp } from "./http/admin/index.js";
+import { accountApp } from "./http/account.js";
 import { SELF_CLIENT_ID, SELF_PAGES } from "./http/own-sign-in.js";
 import { assets } from "./http/ui.js";
 import { resolveTxt } from "node:dns/promises";
@@ -47,7 +48,8 @@ export async function createTreadle(opts: {
     directory,
     clients: [...opts.clients, selfClient],
   });
-  const app = createApp({ provider, directory, upstream: opts.upstream });
+  const clientNames = new Map(opts.clients.map((c) => [c.client_id, String(c.client_name ?? c.client_id)]));
+  const app = createApp({ provider, directory, upstream: opts.upstream, clientNames });
   assets(app);
   app.route(
     "/",
@@ -63,6 +65,7 @@ export async function createTreadle(opts: {
       secure: opts.issuer.startsWith("https:"),
     }),
   );
+  app.route("/", accountApp({ issuer: opts.issuer, directory, feed, clientSecret, sessionKey }));
   const pages = getRequestListener(app.fetch);
   const oidc = provider.callback();
   const server: Server = createServer((req, res) => {
