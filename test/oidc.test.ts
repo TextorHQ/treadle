@@ -12,7 +12,7 @@ describe("discovery", () => {
   it("publishes the contract's scopes, claims and signing algorithms", async () => {
     const d = await (await fetch(`${t.issuer}/.well-known/openid-configuration`)).json();
     expect(d.issuer).toBe(t.issuer);
-    expect(d.scopes_supported).toEqual(expect.arrayContaining(["openid", "email", "profile", "org"]));
+    expect(d.scopes_supported).toEqual(expect.arrayContaining(["openid", "email", "profile", "org", "org_admin"]));
     expect(d.claims_supported).toEqual(expect.arrayContaining(["sub", "email", "email_verified", "org_id"]));
     expect(d.id_token_signing_alg_values_supported).toEqual(expect.arrayContaining(["RS256", "ES256"]));
     expect(d.code_challenge_methods_supported).toEqual(["S256"]);
@@ -45,6 +45,23 @@ describe("sign-in", () => {
     expect(payload.sub).toMatch(/^[0-9a-f-]{36}$/);
     expect(payload).not.toHaveProperty("groups");
     expect(payload).not.toHaveProperty("roles");
+  });
+
+  it("says who is an admin only when a product asks to connect, and only for an admin", async () => {
+    const claims = async (email: string, scope?: string) => {
+      const { callback, verifier } = await signIn(t.issuer, email, scope);
+      const { body } = await redeem(t.issuer, callback.searchParams.get("code")!, verifier);
+      return JSON.parse(Buffer.from(body.id_token!.split(".")[1]!, "base64url").toString()) as Record<string, unknown>;
+    };
+    const connect = "openid email profile org org_admin";
+    const ana = await claims("ana@acme.test", connect);
+    expect(ana).not.toHaveProperty("org_admin");
+
+    await t.directory.grant(await t.directory.adminsRole(t.orgId), String(ana.sub), "system");
+    expect(await claims("ana@acme.test", connect)).toMatchObject({ org_admin: true, org_id: t.orgId });
+    // An ordinary sign-in never carries it, even for an admin.
+    expect(await claims("ana@acme.test")).not.toHaveProperty("org_admin");
+    expect(await claims("ben@acme.test", connect)).not.toHaveProperty("org_admin");
   });
 
   it("asks for a work email when the product gives no hint", async () => {

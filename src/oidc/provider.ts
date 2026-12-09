@@ -7,7 +7,8 @@ import { cookieKeys, signingKeys } from "./keys.js";
 
 /**
  * The OpenID Connect provider products sign in against. The claims follow docs/contract.md:
- * sub, email, email_verified, name and the organization. No roles, ever.
+ * sub, email, email_verified, name and the organization. No roles, but for one: org_admin, which a
+ * product asks for only when an admin connects their organization to it.
  */
 export async function createProvider(opts: {
   issuer: string;
@@ -22,12 +23,13 @@ export async function createProvider(opts: {
     clients: opts.clients,
     jwks: { keys: await signingKeys(db, sealer) },
     cookies: { keys: await cookieKeys(db, sealer) },
-    scopes: ["openid", "email", "profile", "org", "offline_access"],
+    scopes: ["openid", "email", "profile", "org", "org_admin", "offline_access"],
     claims: {
       openid: ["sub"],
       email: ["email", "email_verified"],
       profile: ["name"],
       org: ["org_id", "org_name"],
+      org_admin: ["org_admin"],
     },
     // The contract puts the claims in the ID token, not only behind the userinfo endpoint.
     conformIdTokenClaims: false,
@@ -44,6 +46,7 @@ export async function createProvider(opts: {
       // A deactivated person gets no tokens, so a session they still hold stops working.
       if (!p?.active) return undefined;
       const emailVerified = await directory.emailVerified(p.org_id, p.email);
+      const admin = await directory.isAdmin(p.id);
       return {
         accountId: p.id,
         async claims() {
@@ -54,6 +57,8 @@ export async function createProvider(opts: {
             ...(p.name ? { name: p.name } : {}),
             org_id: p.org_id,
             org_name: p.org_name,
+            // Left out, never false, for anyone who does not hold the Admins role now.
+            ...(admin ? { org_admin: true } : {}),
           };
         },
       };
