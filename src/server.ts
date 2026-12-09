@@ -7,6 +7,7 @@ import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
 import { createProvider } from "./oidc/provider.js";
 import { ScimFeed } from "./scim/feed.js";
+import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
 import type { Upstream } from "./upstream.js";
 
@@ -39,7 +40,7 @@ const noUpstream: Upstream = {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadConfig();
   const db = await openDb({ databaseUrl: config.DATABASE_URL, dataDir: config.DATA_DIR });
-  const { server, feed } = await createTreadle({
+  const { server, feed, directory } = await createTreadle({
     issuer: config.ISSUER,
     db,
     clients: config.TREADLE_CLIENTS,
@@ -53,5 +54,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         : noUpstream,
   });
   feed.start();
+  if (config.WORKOS_API_KEY) new DirectorySync(db, directory, { apiKey: config.WORKOS_API_KEY }).start();
   server.listen(config.PORT, () => console.log(`treadle listening on ${config.PORT} as ${config.ISSUER}`));
 }

@@ -161,12 +161,17 @@ export class Directory {
     });
   }
 
-  async createRole(orgId: string, label: string, actor: Actor, directoryGroupId?: string): Promise<Role> {
+  async createRole(
+    orgId: string,
+    label: string,
+    actor: Actor,
+    directory?: { directoryId: string; groupId: string },
+  ): Promise<Role> {
     return this.db.tx(async (q) => {
       const [r] = await q.query<Role>(
-        `insert into role (org_id, label, source, directory_group_id) values ($1, $2, $3, $4)
+        `insert into role (org_id, label, source, directory_group_id, directory_id) values ($1, $2, $3, $4, $5)
          returning id, org_id, label, source`,
-        [orgId, label, directoryGroupId ? "directory" : "local", directoryGroupId ?? null],
+        [orgId, label, directory ? "directory" : "local", directory?.groupId ?? null, directory?.directoryId ?? null],
       );
       await audit(q, orgId, actor, "role.create", r!.id, { label });
       await enqueue(q, orgId, "role", r!.id);
@@ -248,6 +253,72 @@ export class Directory {
       "select actor, action, subject, detail from audit where org_id = $1 order by id",
       [orgId],
     );
+  }
+
+  /** Creates or renames the role a directory group feeds. Returns its id. */
+  async directoryGroup(g: { orgId: string; directoryId: string; groupId: string; label: string }) {
+    const actor = `directory:${g.directoryId}`;
+    const [r] = await this.db.query<{ id: string; label: string }>(
+      "select id, label from role where directory_group_id = $1 and org_id = $2 and deleted_at is null",
+      [g.groupId, g.orgId],
+    );
+    if (r) {
+      if (r.label !== g.label) await this.renameRole(r.id, g.label, actor);
+      return r.id;
+    }
+    const role = await this.createRole(g.orgId, g.label, actor, { directoryId: g.directoryId, groupId: g.groupId });
+    return role.id;
+  }
+
+  async directoryGroupDeleted(orgId: string, directoryId: string, groupId: string) {
+    const [r] = await this.db.query<{ id: string }>(
+      "select id from role where directory_group_id = $1 and org_id = $2 and deleted_at is null",
+      [groupId, orgId],
+    );
+    if (r) await this.deleteRole(r.id, `directory:${directoryId}`);
+  }
+
+  /**
+   * The person a directory user is. A new one is added only on a verified domain.
+   * An inactive directory user is deactivated here.
+   */
+  async directoryUser(u: { orgId: string; directoryId: string; email: string; name?: string; active: boolean }) {
+    const actor = `directory:${u.directoryId}`;
+    const [p] = await this.db.query<{ id: string; active: boolean }>(
+      "select id, active from person where org_id = $1 and lower(email) = lower($2)",
+      [u.orgId, u.email],
+    );
+    if (p) {
+      if (!u.active && p.active) await this.deactivate(p.id, actor);
+      return p.active && u.active ? p.id : undefined;
+    }
+    if (!u.active) return undefined;
+    if (!(await this.emailVerified(u.orgId, u.email))) return undefined;
+    return this.db.tx(async (q) => {
+      const [row] = await q.query<{ id: string }>(
+        "insert into person (org_id, email, name) values ($1, $2, $3) returning id",
+        [u.orgId, u.email, u.name ?? null],
+      );
+      await audit(q, u.orgId, actor, "person.create", row!.id, { email: u.email, via: "directory" });
+      return row!.id;
+    });
+  }
+
+  /** Fail closed: a lost directory leaves every role it fed holding nobody, until someone puts it right. */
+  async directoryLost(orgId: string, directoryId: string) {
+    await this.db.tx(async (q) => {
+      const roles = await q.query<{ id: string }>(
+        "select id from role where org_id = $1 and directory_id = $2 and deleted_at is null",
+        [orgId, directoryId],
+      );
+      for (const r of roles) {
+        await q.query("delete from role_holder where role_id = $1", [r.id]);
+        await enqueue(q, orgId, "role", r.id);
+      }
+      await audit(q, orgId, `directory:${directoryId}`, "directory.lost", directoryId, {
+        emptied: roles.map((r) => r.id),
+      });
+    });
   }
 
   private async liveRole(q: Queryable, roleId: string) {
