@@ -1,0 +1,70 @@
+# Checks that every commit in a pull request is signed off under the
+# Developer Certificate of Origin (https://developercertificate.org).
+#
+# - Sign off with `git commit -s`. The Signed-off-by email must match the
+#   commit's author email.
+# - Commits written by an AI agent need the sign-off of the person who ran it.
+# - Bots (dependabot[bot] and the like) are skipped.
+# - Pull requests opened by Textor maintainers are skipped: Textor already
+#   holds the rights to its own work.
+#
+# Fix a missing sign-off with `git rebase --signoff origin/main`, then push
+# with --force-with-lease.
+name: dco
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  dco:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every commit is signed off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          # author_association reads CONTRIBUTOR for private org members, so
+          # ask for the author's permission on this repo instead.
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$AUTHOR/permission" --jq .permission 2>/dev/null || echo none)
+          case "$permission" in
+            admin|maintain|write)
+              echo "Opened by a maintainer ($AUTHOR, $permission). Nothing to check."
+              exit 0 ;;
+          esac
+          cat > "$RUNNER_TEMP/dco.jq" <<'JQ'
+          .[]
+          | select((.parents | length) < 2)
+          | (.author.login // "") as $login
+          | (.commit.author.email | ascii_downcase) as $email
+          | [.commit.message | split("\n")[]
+             | capture("^Signed-off-by: .*<(?<e>[^>]+)>\\s*$")? | .e | ascii_downcase] as $signers
+          | if ($login | endswith("[bot]")) then empty
+            elif $email == "noreply@anthropic.com" then
+              (if ($signers | length) > 0 then empty else . end)
+            elif any($signers[]; . == $email) then empty
+            else . end
+          | "\(.sha[0:7]) \(.commit.author.name): \(.commit.message | split("\n")[0])"
+          JQ
+          missing=""
+          page=1
+          while :; do
+            batch=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100&page=$page")
+            [ "$(jq length <<<"$batch")" -eq 0 ] && break
+            missing+=$(jq -r -f "$RUNNER_TEMP/dco.jq" <<<"$batch")
+            missing+=$'\n'
+            page=$((page + 1))
+          done
+          missing=$(sed '/^$/d' <<<"$missing")
+          if [ -n "$missing" ]; then
+            echo "These commits have no matching Signed-off-by line:"
+            printf '%s\n' "$missing"
+            echo
+            echo "Sign off with: git rebase --signoff origin/main && git push --force-with-lease"
+            echo "See https://developercertificate.org"
+            exit 1
+          fi
+          echo "Every commit is signed off."
