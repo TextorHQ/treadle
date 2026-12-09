@@ -43,6 +43,18 @@ describe("scim feed", () => {
     expect(product.user(ana)).toMatchObject({ userName: "ana@acme.test", active: true });
   });
 
+  it("pushes every person, with or without a role", async () => {
+    // Everyone who was here when the product was added.
+    expect(product.user(ben)).toMatchObject({ userName: "ben@acme.test", active: true });
+    // And someone who arrives later and holds nothing.
+    const cal = await dir.invite(orgId, "cal@acme.test", admin);
+    await feed.runDue();
+    expect(product.user(cal)).toMatchObject({ userName: "cal@acme.test", active: true });
+    const dee = (await dir.signIn({ orgId, email: "dee@acme.test", idpSubject: "4" })).id;
+    await feed.runDue();
+    expect(product.user(dee)).toMatchObject({ userName: "dee@acme.test", active: true });
+  });
+
   it("pushes a removal", async () => {
     const role = await dir.createRole(orgId, "Payroll", admin);
     await dir.grant(role.id, ana, admin);

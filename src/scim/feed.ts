@@ -74,7 +74,7 @@ export class ScimFeed {
       );
   }
 
-  /** Connects a product's SCIM server to an organization and queues every role for it. */
+  /** Connects a product's SCIM server to an organization and queues every person and role for it. */
   async addProduct(orgId: string, p: { name: string; scimUrl: string; scimToken: string }, actor: Actor) {
     const id = randomUUID();
     return this.db.tx(async (q) => {
@@ -91,15 +91,23 @@ export class ScimFeed {
          select $1, 'role', id from role where org_id = $2 and deleted_at is null`,
         [row!.id, orgId],
       );
+      // Every active person too, role or no role: the product must know each of them.
+      await q.query(
+        `insert into scim_job (product_id, kind, subject_id)
+         select $1, 'person', id from person where org_id = $2 and active`,
+        [row!.id, orgId],
+      );
       return row!.id;
     });
   }
 
-  /** Queues every role of every product, so any drift on a product's side is put right. */
+  /** Queues every person and role of every product, so any drift on a product's side is put right. */
   async reconcile() {
     await this.db.query(
       `insert into scim_job (product_id, kind, subject_id)
        select p.id, 'role', r.id from product p join role r on r.org_id = p.org_id
+       union all
+       select p.id, 'person', x.id from product p join person x on x.org_id = p.org_id
        on conflict (product_id, kind, subject_id) where done_at is null do nothing`,
     );
   }
