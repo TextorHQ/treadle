@@ -24,7 +24,9 @@ docker exec <container> node dist/cli.js org create --name "Acme" --domain acme.
 
 Check that the organization owns the domain first: anyone with an address on it can sign in. `--workos` links the organization's WorkOS organization, for company sign-in and Directory Sync.
 
-Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organization's Admins role. From there they add people, roles and products. An organization always keeps at least one admin.
+Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organization's Admins role. From there they add people, roles and products, prove more domains with a DNS TXT record, and read or download everything that changed. An organization always keeps at least one admin.
+
+Deactivating a person, or signing them out everywhere, ends their sessions and tokens at once.
 
 ## Settings
 
