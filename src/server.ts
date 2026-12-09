@@ -108,6 +108,8 @@ const noUpstream: Upstream = {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadConfig();
   const db = await openDb({ databaseUrl: config.DATABASE_URL, dataDir: config.DATA_DIR });
+  if (config.DATABASE_URL && !config.TREADLE_KEY)
+    console.warn("TREADLE_KEY is not set: the key is a file in DATA_DIR. If that folder does not last, everything sealed is lost. Set TREADLE_KEY.");
   const sealer = loadSealer({ key: config.TREADLE_KEY, dataDir: config.DATA_DIR });
   const { server, feed, directory } = await createTreadle({
     issuer: config.ISSUER,
