@@ -47,6 +47,11 @@ describe("sign-in", () => {
     expect(payload).not.toHaveProperty("roles");
   });
 
+  it("asks for a work email when the product gives no hint", async () => {
+    const { callback } = await signIn(t.issuer, "ana@acme.test", undefined, { hint: false });
+    expect(callback.searchParams.get("code")).toBeTruthy();
+  });
+
   it("gives the same subject on every sign-in", async () => {
     const subs = [];
     for (let i = 0; i < 2; i++) {

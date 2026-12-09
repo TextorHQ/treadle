@@ -3,10 +3,11 @@ import { getRequestListener } from "@hono/node-server";
 import type { ClientMetadata } from "oidc-provider";
 import { loadConfig } from "./config.js";
 import { openDb, type Db } from "./db/index.js";
-import { Directory } from "./directory.js";
+import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
 import { createProvider } from "./oidc/provider.js";
 import { ScimFeed } from "./scim/feed.js";
+import { WorkosUpstream } from "./upstreams/workos.js";
 import type { Upstream } from "./upstream.js";
 
 const own = /^\/(healthz$|sso\/|interaction\/)/;
@@ -28,10 +29,10 @@ export async function createTreadle(opts: { issuer: string; db: Db; clients: Cli
 
 const noUpstream: Upstream = {
   async start() {
-    throw new Error("No sign-in upstream is set up yet. WorkOS and email sign-in come next.");
+    throw new Refused("company sign-in is not set up on this server");
   },
   async finish() {
-    throw new Error("No sign-in upstream is set up yet.");
+    throw new Refused("company sign-in is not set up on this server");
   },
 };
 
@@ -42,7 +43,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     issuer: config.ISSUER,
     db,
     clients: config.TREADLE_CLIENTS,
-    upstream: noUpstream,
+    upstream:
+      config.WORKOS_CLIENT_ID && config.WORKOS_API_KEY
+        ? new WorkosUpstream(db, {
+            clientId: config.WORKOS_CLIENT_ID,
+            apiKey: config.WORKOS_API_KEY,
+            redirectUri: new URL("/sso/callback", config.ISSUER).toString(),
+          })
+        : noUpstream,
   });
   feed.start();
   server.listen(config.PORT, () => console.log(`treadle listening on ${config.PORT} as ${config.ISSUER}`));
