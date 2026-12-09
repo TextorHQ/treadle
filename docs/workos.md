@@ -20,7 +20,7 @@ No base fee. A company that brings both SSO and a directory costs $250 a month a
 
 Not offered on any page we could read. WorkOS's own [data residency article](https://workos.com/blog/data-residency-for-enterprise-saas) calls its cloud service "US-based". The pricing and [security](https://workos.com/security) pages name no region. The only other path is [on-premises deployment](https://workos.com/docs/on-prem-deployment), an enterprise deal with no public price. WorkOS states SOC 2 Type 2 and GDPR compliance.
 
-So a company that needs its sign-in data kept in the EU cannot use Textor hosted as planned. It would bring its own provider to a self-hosted or EU-hosted product instead.
+So a company that needs its sign-in data kept in the EU cannot use Textor hosted with WorkOS. Because Treadle is self-hostable, it can run its own Treadle in the EU without WorkOS, or point products straight at its own provider.
 
 ## Terraform
 

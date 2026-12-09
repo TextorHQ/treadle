@@ -41,10 +41,10 @@ A self-hoster points the same two seams at their own provider (Keycloak, Okta, E
 ## Decisions
 
 - **Host:** Treadle runs at `treadle.textorhq.com` for now (Owen, Dec 9, 2026).
+- **Self-hosting:** Treadle is self-hostable from the start (Owen, Dec 9, 2026). WorkOS is an optional plug-in for company sign-in and directories; a self-hoster can run Treadle without it.
 
 ## Open questions for Owen
 
-- Is Treadle self-hostable, or hosted by Textor only?
 - Do the admin screens live here, or does each product show its own?
 - Should open source Mordant keep OIDC sign-in and SCIM free?
 - Bots as members, later.
