@@ -4,7 +4,7 @@ Accounts, people, roles and sign-in for every Textor product. A company connects
 
 A treadle is the loom pedal that decides which threads lift. What you hold decides what opens.
 
-Status: not built yet. The plan is in [docs/brief.md](docs/brief.md).
+Status: not built yet. The plan is in [docs/brief.md](docs/brief.md), and the contract products build against is in [docs/contract.md](docs/contract.md). Docs: [treadle.textorhq.com](https://treadle.textorhq.com).
 
 ## What it does
 

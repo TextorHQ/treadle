@@ -38,11 +38,15 @@ A self-hoster points the same two seams at their own provider (Keycloak, Okta, E
 2. Write the contract as a short spec: the OIDC claims and SCIM profile a Textor product must accept.
 3. Build the smallest working path: one organization, one WorkOS connection, sign-in to Mordant, one directory group that becomes a Mordant role, and a removal that stops a recall.
 
+## Decisions
+
+- **Host:** Treadle runs at `treadle.textorhq.com` for now (Owen, Dec 9, 2026).
+- **Self-hosting:** Treadle is self-hostable from the start (Owen, Dec 9, 2026). WorkOS is an optional plug-in for company sign-in and directories; a self-hoster can run Treadle without it.
+- **Admin screens:** the screens for people, roles and sign-in live in Treadle, and each product links to them (Owen, Dec 9, 2026). A self-hoster who skips Treadle manages roles in their own provider.
+- **Mordant's seams are free:** open source Mordant keeps OpenID Connect sign-in and SCIM free (Owen, Dec 9, 2026). Role holding is part of its security model, so no self-hoster removes leavers by hand.
+
 ## Open questions for Owen
 
-- Is Treadle self-hostable, or hosted by Textor only?
-- Do the admin screens live here, or does each product show its own?
-- Should open source Mordant keep OIDC sign-in and SCIM free?
 - Bots as members, later.
 
 ## Guardrails
