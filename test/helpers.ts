@@ -29,7 +29,11 @@ export async function startTreadle() {
     },
     async finish(q) {
       const email = q.get("email") ?? "";
-      return { orgId: t.orgId, email, idpSubject: `idp|${email}`, name: "Ana Lima" };
+      // Like a company's sign-in, the domain decides the organization; the test org is the fallback.
+      const [own] = await db.query<{ org_id: string }>("select org_id from org_domain where domain = $1", [
+        email.split("@")[1] ?? "",
+      ]);
+      return { orgId: own?.org_id ?? t.orgId, email, idpSubject: `idp|${email}`, name: "Ana Lima" };
     },
   };
   /** DNS TXT records the fake lookup answers with, by domain. */

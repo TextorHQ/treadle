@@ -44,6 +44,9 @@ A self-hoster points the same two seams at their own provider (Keycloak, Okta, E
 - **Self-hosting:** Treadle is self-hostable from the start (Owen, Dec 9, 2026). WorkOS is an optional plug-in for company sign-in and directories; a self-hoster can run Treadle without it.
 - **Admin screens:** the screens for people, roles and sign-in live in Treadle, and each product links to them (Owen, Dec 9, 2026). A self-hoster who skips Treadle manages roles in their own provider.
 - **Mordant's seams are free:** open source Mordant keeps OpenID Connect sign-in and SCIM free (Owen, Dec 9, 2026). Role holding is part of its security model, so no self-hoster removes leavers by hand.
+- **Operators:** whoever holds the home organization's Operators role runs the Treadle itself and sees the instance page (Owen, Dec 9, 2026). The first organization made is home.
+- **Picking an organization:** a person in more than one organization picks it at Treadle sign-in, and the token carries it, so products need no switcher (Owen, Dec 9, 2026).
+- **Guests wait:** an organization cannot add people from other companies until a customer asks (Owen, Dec 9, 2026). A domain belongs to one organization, so today each email has one organization and the picker never shows. With guests, sign-in would offer each organization where an active person has the same proven email.
 
 ## Open questions for Owen
 

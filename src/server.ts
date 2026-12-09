@@ -7,6 +7,7 @@ import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
 import { adminApp } from "./http/admin/index.js";
 import { accountApp } from "./http/account.js";
+import { instanceApp } from "./http/instance.js";
 import { SELF_CLIENT_ID, SELF_PAGES } from "./http/own-sign-in.js";
 import { assets } from "./http/ui.js";
 import { resolveTxt } from "node:dns/promises";
@@ -66,6 +67,20 @@ export async function createTreadle(opts: {
     }),
   );
   app.route("/", accountApp({ issuer: opts.issuer, directory, feed, clientSecret, sessionKey }));
+  app.route(
+    "/",
+    instanceApp({
+      issuer: opts.issuer,
+      db: opts.db,
+      directory,
+      clientSecret,
+      sessionKey,
+      database: opts.db.kind,
+      upstreamName: opts.upstreamName,
+      directorySync: opts.directorySync ?? false,
+      clients: opts.clients.map((c) => ({ client_id: c.client_id, client_name: c.client_name, redirect_uris: c.redirect_uris ?? [] })),
+    }),
+  );
   const pages = getRequestListener(app.fetch);
   const oidc = provider.callback();
   const server: Server = createServer((req, res) => {

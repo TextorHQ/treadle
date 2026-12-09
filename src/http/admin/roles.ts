@@ -51,7 +51,9 @@ export function roles(app: Hono, { directory, feed }: AdminDeps) {
 <p class="lead">${
         role.admins
           ? "Whoever holds this role runs Treadle for your organization. It always keeps at least one holder."
-          : local
+          : role.operators
+            ? "Whoever holds this role runs this Treadle itself, for every organization on it. It always keeps at least one holder."
+            : local
             ? "Admins choose who holds this role."
             : "Your company's directory decides who holds this role. Change it there."
       }</p>
@@ -101,7 +103,7 @@ ${
     <p><button class="button" type="submit">Rename</button></p>
   </form>
   ${
-    role.admins
+    role.admins || role.operators
       ? ""
       : `<details class="disclosure disclosure-danger"><summary>Delete this role</summary>
     <form method="post" action="${base}/delete" class="stack">${csrfField(c)}

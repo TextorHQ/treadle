@@ -29,6 +29,7 @@ export interface PersonRow extends Person {
 
 export interface RoleRow extends Role {
   admins: boolean;
+  operators: boolean;
   directory_id: string | null;
   directory_group_id: string | null;
   holders: number;
@@ -101,10 +102,27 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLo
 export class Directory {
   constructor(private db: Db) {}
 
-  async createOrg(name: string, actor: Actor): Promise<Org> {
+  /**
+   * Makes an organization with its Admins role. The first one made this way on an empty Treadle,
+   * or any made with `home`, is the home organization and gets an Operators role too.
+   */
+  async createOrg(name: string, actor: Actor, opts: { home?: boolean } = {}): Promise<Org> {
     return this.db.tx(async (q) => {
-      const [org] = await q.query<Org>("insert into org (name) values ($1) returning id, name", [name]);
+      if (opts.home && (await q.query("select 1 from org where home")).length)
+        throw new Refused("this Treadle already has a home organization");
+      const [org] = await q.query<Org>("insert into org (name, home) values ($1, $2) returning id, name", [
+        name,
+        Boolean(opts.home),
+      ]);
       await audit(q, org!.id, actor, "org.create", org!.id, { name });
+      if (opts.home) {
+        const [ops] = await q.query<{ id: string }>(
+          "insert into role (org_id, label, source, operators) values ($1, 'Operators', 'local', true) returning id",
+          [org!.id],
+        );
+        await audit(q, org!.id, actor, "role.create", ops!.id, { label: "Operators" });
+        await enqueue(q, org!.id, "role", ops!.id);
+      }
       const [admins] = await q.query<{ id: string }>(
         "insert into role (org_id, label, source, admins) values ($1, 'Admins', 'local', true) returning id",
         [org!.id],
@@ -211,11 +229,11 @@ export class Directory {
         [personId],
       );
       if (!p) throw new Refused("no such person");
-      const [admins] = await q.query<{ id: string }>(
-        "select id from role where org_id = $1 and admins and deleted_at is null",
+      const kept = await q.query<{ id: string }>(
+        "select id from role where org_id = $1 and (admins or operators) and deleted_at is null",
         [p.org_id],
       );
-      if (admins) await this.keepAnAdmin(q, admins.id, personId, actor);
+      for (const r of kept) await this.keepAnAdmin(q, r.id, personId, actor);
       const held = await q.query<{ role_id: string }>(
         "delete from role_holder where person_id = $1 returning role_id",
         [personId],
@@ -260,6 +278,7 @@ export class Directory {
     await this.db.tx(async (q) => {
       const r = await this.liveRole(q, roleId);
       if (r.admins) throw new Refused("the Admins role cannot be deleted");
+      if (r.operators) throw new Refused("the Operators role cannot be deleted");
       await q.query("delete from role_holder where role_id = $1", [roleId]);
       await q.query("update role set deleted_at = now() where id = $1", [roleId]);
       await audit(q, r.org_id, actor, "role.delete", roleId);
@@ -412,8 +431,10 @@ export class Directory {
    */
   private async keepAnAdmin(q: Queryable, roleId: string, personId: string, actor: Actor) {
     if (actor.startsWith("directory:")) return;
-    const [r] = await q.query<{ admins: boolean }>("select admins from role where id = $1", [roleId]);
-    if (!r?.admins) return;
+    const [r] = await q.query<{ admins: boolean; operators: boolean }>("select admins, operators from role where id = $1", [
+      roleId,
+    ]);
+    if (!r?.admins && !r?.operators) return;
     const holds = await q.query("select 1 from role_holder where role_id = $1 and person_id = $2", [roleId, personId]);
     if (!holds.length) return;
     const others = await q.query(
@@ -421,7 +442,8 @@ export class Directory {
        where h.role_id = $1 and h.person_id <> $2 and p.active`,
       [roleId, personId],
     );
-    if (!others.length) throw new Refused("an organization keeps at least one admin");
+    if (!others.length)
+      throw new Refused(r.admins ? "an organization keeps at least one admin" : "Treadle keeps at least one operator");
   }
 
   /** True when the person is active and holds their organization's Admins role now. */
@@ -433,6 +455,49 @@ export class Directory {
       [personId],
     );
     return rows.length > 0;
+  }
+
+  /** True when the person is active and holds the home organization's Operators role now. */
+  async isOperator(personId: string) {
+    const rows = await this.db.query(
+      `select 1 from person p join org o on o.id = p.org_id and o.home
+       join role r on r.org_id = p.org_id and r.operators and r.deleted_at is null
+       join role_holder h on h.role_id = r.id and h.person_id = p.id
+       where p.id = $1 and p.active`,
+      [personId],
+    );
+    return rows.length > 0;
+  }
+
+  async operatorsRole() {
+    const [r] = await this.db.query<{ id: string }>(
+      "select r.id from role r join org o on o.id = r.org_id and o.home where r.operators and r.deleted_at is null",
+    );
+    return r?.id;
+  }
+
+  /** Every organization, with counts only: the instance page never shows who is in one. */
+  orgs() {
+    return this.db.query<{ id: string; name: string; home: boolean; created_at: string; people: number; products: number; domains: string[] }>(
+      `select o.id, o.name, o.home, o.created_at,
+         (select count(*)::int from person p where p.org_id = o.id and p.active) as people,
+         (select count(*)::int from product x where x.org_id = o.id) as products,
+         coalesce((select array_agg(d.domain order by d.domain) from org_domain d where d.org_id = o.id and d.verified_at is not null), '{}') as domains
+       from org o order by o.home desc, lower(o.name)`,
+    );
+  }
+
+  /** Sets up an organization the way the CLI does: verified domain, first admin, optional WorkOS link. */
+  async setUpOrg(s: { name: string; domain: string; admin: string; workos?: string; home?: boolean }, actor: Actor) {
+    const taken = await this.db.query("select 1 from org_domain where domain = $1", [s.domain.toLowerCase()]);
+    if (taken.length) throw new Refused(`${s.domain.toLowerCase()} belongs to another organization`);
+    const org = await this.createOrg(s.name, actor, { home: s.home });
+    await this.verifyDomain(org.id, s.domain, actor);
+    if (s.workos) await this.linkWorkos(org.id, s.workos, actor);
+    const admin = await this.invite(org.id, s.admin, actor);
+    await this.grant(await this.adminsRole(org.id), admin, actor);
+    if (s.home) await this.grant((await this.operatorsRole())!, admin, actor);
+    return org;
   }
 
   async adminsRole(orgId: string) {
@@ -476,7 +541,7 @@ export class Directory {
 
   roles(orgId: string) {
     return this.db.query<RoleRow>(
-      `select r.id, r.org_id, r.label, r.source, r.admins, r.directory_id, r.directory_group_id,
+      `select r.id, r.org_id, r.label, r.source, r.admins, r.operators, r.directory_id, r.directory_group_id,
          count(h.person_id)::int as holders
        from role r left join role_holder h on h.role_id = r.id
        where r.org_id = $1 and r.deleted_at is null group by r.id order by r.admins desc, lower(r.label)`,
@@ -588,8 +653,8 @@ export class Directory {
   }
 
   private async liveRole(q: Queryable, roleId: string) {
-    const [r] = await q.query<Role & { deleted_at: string | null; admins: boolean }>(
-      "select id, org_id, label, source, deleted_at, admins from role where id = $1",
+    const [r] = await q.query<Role & { deleted_at: string | null; admins: boolean; operators: boolean }>(
+      "select id, org_id, label, source, deleted_at, admins, operators from role where id = $1",
       [roleId],
     );
     if (!r || r.deleted_at) throw new Refused("no such role");

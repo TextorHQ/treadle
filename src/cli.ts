@@ -7,6 +7,7 @@ const usage = `Usage:
   treadle org create --name <name> --domain <domain> --admin <email> [--workos <org_id>]
 
 Creates an organization, verifies its domain, and makes <email> its first admin.
+The first organization is home: its first admin also holds Operators and can open /instance.
 Check that the organization owns the domain before you run this.`;
 
 /** Sets up what has to exist before anyone can sign in: an organization and its first admin. */
@@ -28,13 +29,16 @@ async function main(argv: string[]) {
   const config = loadConfig({ ISSUER: "http://localhost", ...process.env });
   const db = await openDb({ databaseUrl: config.DATABASE_URL, dataDir: config.DATA_DIR });
   const dir = new Directory(db);
-  const actor = "system";
-  const org = await dir.createOrg(values.name, actor);
-  await dir.verifyDomain(org.id, values.domain, actor);
-  if (values.workos) await dir.linkWorkos(org.id, values.workos, actor);
-  const admin = await dir.invite(org.id, values.admin, actor);
-  await dir.grant(await dir.adminsRole(org.id), admin, actor);
-  console.log(`Created ${values.name} (${org.id}). ${values.admin} is its admin and can sign in at /admin.`);
+  // The first organization is home: its admin also runs this Treadle.
+  const home = !(await dir.operatorsRole());
+  const org = await dir.setUpOrg(
+    { name: values.name, domain: values.domain, admin: values.admin, workos: values.workos, home },
+    "system",
+  );
+  console.log(
+    `Created ${values.name} (${org.id}). ${values.admin} is its admin and can sign in at /admin.` +
+      (home ? ` It is the home organization, so ${values.admin} is also an operator and can open /instance.` : ""),
+  );
   await db.close();
 }
 

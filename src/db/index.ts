@@ -10,6 +10,8 @@ export interface Queryable {
 }
 
 export interface Db extends Queryable {
+  /** Which database this is, for the instance page. */
+  readonly kind: "Postgres" | "Embedded";
   /** Runs fn in one transaction. Rolls back if fn throws. */
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
   /** Runs a script with many statements and no parameters. */
@@ -18,6 +20,7 @@ export interface Db extends Queryable {
 }
 
 class PostgresDb implements Db {
+  readonly kind = "Postgres" as const;
   constructor(private pool: pg.Pool) {}
   async query<T>(sql: string, params: unknown[] = []) {
     return (await this.pool.query(sql, params)).rows as T[];
@@ -48,6 +51,7 @@ class PostgresDb implements Db {
 }
 
 class EmbeddedDb implements Db {
+  readonly kind = "Embedded" as const;
   /** PGlite runs one query at a time; a queue keeps transactions from interleaving. */
   private chain: Promise<unknown> = Promise.resolve();
   constructor(private lite: PGlite) {}

@@ -17,7 +17,8 @@ export async function namesFor(directory: Directory, feed: ScimFeed, orgId: stri
   ]);
   const emails = new Map(people.map((p) => [p.id, p.email]));
   const productNames = new Map(products.map((p) => [p.id, p.name]));
-  const person = (id: string) => emails.get(id) ?? "someone no longer here";
+  // People are never deleted, so an id from outside the organization is a Treadle operator.
+  const person = (id: string) => emails.get(id) ?? "a Treadle operator";
   return {
     person,
     role: (id) => roles.get(id) ?? "a role",
