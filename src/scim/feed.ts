@@ -102,6 +102,13 @@ export class ScimFeed {
     return done;
   }
 
+  products(orgId: string) {
+    return this.db.query<{ id: string; name: string; scim_url: string }>(
+      "select id, name, scim_url from product where org_id = $1 order by lower(name)",
+      [orgId],
+    );
+  }
+
   /** Pushes that have not got through yet, for an organization's admins to see. */
   pending(orgId: string) {
     return this.db.query<{ product: string; kind: string; subject_id: string; attempts: number; last_error: string | null }>(

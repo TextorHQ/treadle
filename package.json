@@ -14,11 +14,13 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "design": "node scripts/logo.mjs"
+    "design": "node scripts/logo.mjs",
+    "cli": "tsx src/cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
     "@hono/node-server": "2.1.11",
+    "@textorhq/loom": "github:TextorHQ/loom#3f6ae29cc0cf68edb6b5bd024d843c7615c9e067",
     "hono": "4.13.24",
     "oidc-provider": "9.16.1",
     "pg": "8.23.1",

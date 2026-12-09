@@ -5,26 +5,43 @@ import { loadConfig } from "./config.js";
 import { openDb, type Db } from "./db/index.js";
 import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
+import { ADMIN_CLIENT_ID, adminApp } from "./http/admin.js";
+import { secret } from "./oidc/keys.js";
+import { randomBytes } from "node:crypto";
 import { createProvider } from "./oidc/provider.js";
 import { ScimFeed } from "./scim/feed.js";
 import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
 import type { Upstream } from "./upstream.js";
 
-const own = /^\/(healthz$|sso\/|interaction\/)/;
+const own = /^\/(healthz$|sso\/|interaction\/|admin(\/|$))/;
 
 /** One server: Treadle's own pages, and the OpenID Connect provider for everything else. */
 export async function createTreadle(opts: { issuer: string; db: Db; clients: ClientMetadata[]; upstream: Upstream }) {
   const directory = new Directory(opts.db);
-  const provider = await createProvider({ issuer: opts.issuer, db: opts.db, directory, clients: opts.clients });
+  const feed = new ScimFeed(opts.db);
+  // The admin pages are a client of Treadle's own provider, like any product.
+  const adminSecret = await secret(opts.db, "admin.client.secret", () => randomBytes(32).toString("base64url"));
+  const sessionKey = await secret(opts.db, "admin.session.key", () => randomBytes(32).toString("base64url"));
+  const adminClient: ClientMetadata = {
+    client_id: ADMIN_CLIENT_ID,
+    client_secret: adminSecret,
+    redirect_uris: [new URL("/admin/callback", opts.issuer).toString()],
+  };
+  const provider = await createProvider({
+    issuer: opts.issuer,
+    db: opts.db,
+    directory,
+    clients: [...opts.clients, adminClient],
+  });
   const app = createApp({ provider, directory, upstream: opts.upstream });
+  app.route("/", adminApp({ issuer: opts.issuer, directory, feed, clientSecret: adminSecret, sessionKey }));
   const pages = getRequestListener(app.fetch);
   const oidc = provider.callback();
   const server: Server = createServer((req, res) => {
     if (own.test(new URL(req.url ?? "/", "http://x").pathname)) return pages(req, res);
     return oidc(req, res);
   });
-  const feed = new ScimFeed(opts.db);
   return { server, directory, provider, feed };
 }
 

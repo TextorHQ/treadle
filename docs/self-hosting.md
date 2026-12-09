@@ -2,7 +2,7 @@
 
 Treadle runs as one container with its own embedded database, or against Postgres. WorkOS is optional: without it, a company signs in through an upstream you choose.
 
-Status: the OpenID Connect provider, organizations, people, roles, company sign-in and Directory Sync through WorkOS, and the SCIM feed to products work. Email sign-in and admin screens come next. Until the admin screens land, organizations, domains and products are set up in code.
+Status: the OpenID Connect provider, organizations, people, roles, company sign-in and Directory Sync through WorkOS, and the SCIM feed to products work. Email sign-in comes next.
 
 ## Run it
 
@@ -13,6 +13,18 @@ docker run -p 8080:8080 -v treadle-data:/data \
   -e TREADLE_CLIENTS='[{"client_id":"mordant","client_secret":"…","redirect_uris":["https://mordant.example.com/auth/callback"]}]' \
   treadle
 ```
+
+## Your first organization
+
+Before anyone can sign in, make an organization and its first admin:
+
+```sh
+docker exec <container> node dist/cli.js org create --name "Acme" --domain acme.com --admin ana@acme.com --workos org_01ABC
+```
+
+Check that the organization owns the domain first: anyone with an address on it can sign in. `--workos` links the organization's WorkOS organization, for company sign-in and Directory Sync.
+
+Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organization's Admins role. From there they add people, roles and products. An organization always keeps at least one admin.
 
 ## Settings
 

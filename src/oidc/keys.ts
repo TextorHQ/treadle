@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { Db } from "../db/index.js";
 
 /** Returns a stored secret, making and storing it on first use. */
-async function secret<T>(db: Db, name: string, make: () => T): Promise<T> {
+export async function secret<T>(db: Db, name: string, make: () => T): Promise<T> {
   await db.query("insert into secret (name, value) values ($1, $2) on conflict (name) do nothing", [
     name,
     JSON.stringify(make()),
