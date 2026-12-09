@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
 import type { Db } from "../db/index.js";
 import { Refused, type Directory } from "../directory.js";
+import { readSecret } from "../oidc/keys.js";
+import type { Sealer } from "../seal.js";
 import { csrfField, formOf, ownSignIn, session } from "./own-sign-in.js";
 import { act, esc, flash, shell, when } from "./ui.js";
 
@@ -19,7 +21,7 @@ export interface InstanceFacts {
  * Operators role. It shows how this Treadle is set up and lets them add organizations.
  * It never shows who is in an organization or what roles they hold.
  */
-export function instanceApp(opts: InstanceFacts & { db: Db; directory: Directory; clientSecret: string; sessionKey: string; fetcher?: typeof fetch }) {
+export function instanceApp(opts: InstanceFacts & { db: Db; sealer: Sealer; directory: Directory; clientSecret: string; sessionKey: string; fetcher?: typeof fetch }) {
   const { directory } = opts;
   const app = new Hono();
   ownSignIn(app, { ...opts, base: "/instance" });
@@ -53,9 +55,13 @@ export function instanceApp(opts: InstanceFacts & { db: Db; directory: Directory
   app.get("/instance/", async (c) => {
     const [orgs, keys] = await Promise.all([
       directory.orgs(),
-      opts.db.query<{ name: string; kid: string; alg: string; created_at: string }>(
-        "select name, value->>'kid' as kid, value->>'alg' as alg, created_at from secret where name like 'jwk.%' order by name desc",
-      ),
+      Promise.all(
+        ["jwk.rs256", "jwk.es256"].map(async (name) => {
+          const jwk = await readSecret<{ kid: string; alg: string }>(opts.db, opts.sealer, name);
+          const [row] = await opts.db.query<{ created_at: string }>("select created_at from secret where name = $1", [name]);
+          return jwk && row ? { kid: jwk.kid, alg: jwk.alg, created_at: row.created_at } : undefined;
+        }),
+      ).then((all) => all.filter((k) => k !== undefined)),
     ]);
     return page(
       c,
@@ -71,7 +77,7 @@ export function instanceApp(opts: InstanceFacts & { db: Db; directory: Directory
     <thead><tr><th scope="col">Key id</th><th scope="col">Algorithm</th><th scope="col">Made</th></tr></thead>
     <tbody>${keys.map((k) => `<tr><td><code>${esc(k.kid)}</code></td><td>${esc(k.alg)}</td><td>${when(k.created_at)}</td></tr>`).join("")}</tbody>
   </table></div>
-  <p class="muted">Products fetch the public halves from <a href="/jwks"><code>/jwks</code></a>. The private halves never leave the database.</p>
+  <p class="muted">Products fetch the public halves from <a href="/jwks"><code>/jwks</code></a>. The private halves are sealed in the database.</p>
 </section>
 <section class="stack" aria-labelledby="plugins">
   <h2 class="section-title" id="plugins">Plug-ins</h2>

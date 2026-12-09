@@ -40,9 +40,14 @@ Deactivating a person, or signing them out everywhere, ends their sessions and t
 | `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `client_name` (shown on the sign-in page), `token_endpoint_auth_method` and `backchannel_logout_uri`. The `client_id` `treadle` is taken by Treadle's own pages. Use `"token_endpoint_auth_method": "none"` for phone apps. |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | no | Turn on company sign-in and Directory Sync through WorkOS. Add `{ISSUER}/sso/callback` as a redirect URI in WorkOS. Treadle reads directory changes from the WorkOS Events API every five seconds. Without them, no one can sign in yet; email sign-in comes later. |
 | `DATABASE_URL` | no | A Postgres connection string. Without it, Treadle keeps an embedded database in `DATA_DIR`. |
+| `TREADLE_KEY` | no | 32 random bytes in base64url, such as the output of `node -p "crypto.randomBytes(32).toString('base64url')"`. Treadle seals with it the SCIM tokens it holds for products, its signing keys, its cookie keys and its own client secrets. Without it, Treadle reads `treadle.key` in `DATA_DIR`, and makes that file on first start. A key of any other length is refused. |
 | `DATA_DIR` | no | Where the embedded database lives. `/data` in the container. |
 | `PORT` | no | `8080` by default. |
 
-Treadle makes its signing keys (RS256 and ES256) and cookie keys on first start and keeps them in the database. Back the database up; losing it signs everyone out and breaks every product's link to its people.
+Treadle makes its signing keys (RS256 and ES256) and cookie keys on first start and keeps them in the database. It also keeps there the SCIM token for each product. All of these are sealed (AES-256-GCM) with `TREADLE_KEY`, which lives outside the database, so a copy of the database does not hand over the keys or the tokens. An instance from before sealing keeps its keys: Treadle seals them in place on the next start, and nobody is signed out.
+
+If you set no `TREADLE_KEY`, Treadle makes a key file, `treadle.key`, in `DATA_DIR` with mode 0600. With the embedded database that file sits beside the database, so it protects little: anyone who copies the data folder gets both. Set `TREADLE_KEY` from a secret store, and keep it apart from your database backups.
+
+Back up the database and keep the key safe. If you lose the key, Treadle cannot open what it sealed: you must enter every product's SCIM token again, and everyone is signed out. If you lose the database, everyone is signed out and every product's link to its people breaks.
 
 Run it behind a proxy that ends TLS and sets `X-Forwarded-Proto`. Treadle trusts those headers.

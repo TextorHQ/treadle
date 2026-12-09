@@ -8,6 +8,7 @@ import { Directory } from "../src/directory.js";
 import { ScimFeed } from "../src/scim/feed.js";
 import { loadSealer, Sealer } from "../src/seal.js";
 import { fakeScim } from "./fake-scim.js";
+import { startTreadle } from "./helpers.js";
 
 const key = () => randomBytes(32).toString("base64url");
 
@@ -109,5 +110,49 @@ describe("sealed SCIM tokens", () => {
     const [p] = await wrong.products(orgId);
     expect(p!.waiting).toBeGreaterThan(0);
     expect(p!.last_error).toMatch(/will not open, so nothing was sent/);
+  });
+});
+
+describe("sealed keys", () => {
+  const kids = async (issuer: string) =>
+    ((await (await fetch(`${issuer}/jwks`)).json()) as { keys: { kid: string }[] }).keys.map((k) => k.kid);
+
+  it("keeps the same signing keys across a restart with the same key, and holds none in the clear", async () => {
+    const db = await openDb({ inMemory: true });
+    const sealer = new Sealer(key());
+    const one = await startTreadle({ db, sealer });
+    const before = await kids(one.issuer);
+    await one.close();
+    expect(before).toHaveLength(2);
+    expect(JSON.stringify(await db.query("select * from secret"))).not.toMatch(/"kid"|"d":/);
+    const two = await startTreadle({ db, sealer });
+    expect(await kids(two.issuer)).toEqual(before);
+    await two.close();
+    await db.close();
+  });
+
+  it("seals a plain secret from before, in place, with the same value", async () => {
+    const db = await openDb({ inMemory: true });
+    const sealer = new Sealer(key());
+    const plain = { kty: "oct", kid: "old-kid", alg: "HS256", use: "sig", k: "abc" };
+    await db.query("insert into secret (name, value) values ('jwk.es256', $1), ('self.session.key', $2)", [
+      JSON.stringify(plain),
+      JSON.stringify("an-old-session-key"),
+    ]);
+    const { readSecret } = await import("../src/oidc/keys.js");
+    expect(await readSecret(db, sealer, "jwk.es256")).toEqual(plain);
+    expect(await readSecret(db, sealer, "self.session.key")).toBe("an-old-session-key");
+    const rows = JSON.stringify(await db.query("select * from secret"));
+    expect(rows).not.toContain("old-kid");
+    expect(rows).not.toContain("an-old-session-key");
+    expect(await readSecret(db, sealer, "jwk.es256")).toEqual(plain); // and it opens again
+    await db.close();
+  });
+
+  it("will not start with the wrong key", async () => {
+    const db = await openDb({ inMemory: true });
+    await (await startTreadle({ db, sealer: new Sealer(key()) })).close();
+    await expect(startTreadle({ db, sealer: new Sealer(key()) })).rejects.toThrow(/would not open/);
+    await db.close();
   });
 });

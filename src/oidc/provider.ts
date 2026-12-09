@@ -1,6 +1,7 @@
 import Provider, { type ClientMetadata } from "oidc-provider";
 import type { Db } from "../db/index.js";
 import type { Directory } from "../directory.js";
+import type { Sealer } from "../seal.js";
 import { pgAdapter } from "./adapter.js";
 import { cookieKeys, signingKeys } from "./keys.js";
 
@@ -11,15 +12,16 @@ import { cookieKeys, signingKeys } from "./keys.js";
 export async function createProvider(opts: {
   issuer: string;
   db: Db;
+  sealer: Sealer;
   directory: Directory;
   clients: ClientMetadata[];
 }) {
-  const { db, directory } = opts;
+  const { db, directory, sealer } = opts;
   const provider = new Provider(opts.issuer, {
     adapter: pgAdapter(db),
     clients: opts.clients,
-    jwks: { keys: await signingKeys(db) },
-    cookies: { keys: await cookieKeys(db) },
+    jwks: { keys: await signingKeys(db, sealer) },
+    cookies: { keys: await cookieKeys(db, sealer) },
     scopes: ["openid", "email", "profile", "org", "offline_access"],
     claims: {
       openid: ["sub"],

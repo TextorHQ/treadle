@@ -40,8 +40,8 @@ export async function createTreadle(opts: {
   const feed = new ScimFeed(opts.db, opts.sealer);
   await feed.sealPlainTokens();
   // Treadle's own pages are a client of Treadle's own provider, like any product.
-  const clientSecret = await secret(opts.db, "self.client.secret", () => randomBytes(32).toString("base64url"));
-  const sessionKey = await secret(opts.db, "self.session.key", () => randomBytes(32).toString("base64url"));
+  const clientSecret = await secret(opts.db, opts.sealer, "self.client.secret", () => randomBytes(32).toString("base64url"));
+  const sessionKey = await secret(opts.db, opts.sealer, "self.session.key", () => randomBytes(32).toString("base64url"));
   const selfClient: ClientMetadata = {
     client_id: SELF_CLIENT_ID,
     client_secret: clientSecret,
@@ -50,6 +50,7 @@ export async function createTreadle(opts: {
   const provider = await createProvider({
     issuer: opts.issuer,
     db: opts.db,
+    sealer: opts.sealer,
     directory,
     clients: [...opts.clients, selfClient],
   });
@@ -76,6 +77,7 @@ export async function createTreadle(opts: {
     instanceApp({
       issuer: opts.issuer,
       db: opts.db,
+      sealer: opts.sealer,
       directory,
       clientSecret,
       sessionKey,
