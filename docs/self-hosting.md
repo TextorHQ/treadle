@@ -2,7 +2,7 @@
 
 Treadle runs as one container with its own embedded database, or against Postgres. WorkOS is optional: without it, a company signs in through an upstream you choose.
 
-Status: the OpenID Connect provider, organizations, people and roles work. Sign-in upstreams (WorkOS and email) and the SCIM feed to products come next, so a fresh instance cannot sign anyone in yet.
+Status: the OpenID Connect provider, organizations, people, roles, company sign-in through WorkOS and the SCIM feed to products work. Email sign-in and admin screens come next. Until the admin screens land, organizations, domains and products are set up in code.
 
 ## Run it
 
@@ -20,6 +20,7 @@ docker run -p 8080:8080 -v treadle-data:/data \
 |---|---|---|
 | `ISSUER` | yes | The public address products use as the OpenID Connect issuer. Products read `{ISSUER}/.well-known/openid-configuration`. |
 | `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `token_endpoint_auth_method` and `backchannel_logout_uri`. Use `"token_endpoint_auth_method": "none"` for phone apps. |
+| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | no | Turn on company sign-in through WorkOS. Add `{ISSUER}/sso/callback` as a redirect URI in WorkOS. Without them, no one can sign in yet; email sign-in comes later. |
 | `DATABASE_URL` | no | A Postgres connection string. Without it, Treadle keeps an embedded database in `DATA_DIR`. |
 | `DATA_DIR` | no | Where the embedded database lives. `/data` in the container. |
 | `PORT` | no | `8080` by default. |

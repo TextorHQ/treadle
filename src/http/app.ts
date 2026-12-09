@@ -4,6 +4,23 @@ import { Refused, type Directory } from "../directory.js";
 import type { TreadleProvider } from "../oidc/provider.js";
 import type { Upstream } from "../upstream.js";
 
+const escape = (s: string) =>
+  s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+
+/** Asks for a work email, which says which company's sign-in to use. */
+const emailPage = (uid: string, problem = "") => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title></head>
+<body><main>
+<h1>Sign in</h1>
+<form method="post" action="/interaction/${escape(uid)}">
+<label for="email">Work email</label>
+<input id="email" name="email" type="email" autocomplete="email" required autofocus>
+${problem ? `<p role="alert">${escape(problem)}</p>` : ""}
+<button type="submit">Continue</button>
+</form>
+</main></body></html>`;
+
 type Env = { Bindings: { incoming: IncomingMessage; outgoing: ServerResponse } };
 
 /** Treadle's own pages: health, and the sign-in steps the OpenID Connect provider hands over. */
@@ -14,14 +31,33 @@ export function createApp(opts: { provider: TreadleProvider; directory: Director
   app.get("/healthz", (c) => c.json({ ok: true }));
 
   // Every product is a client Treadle's operator set up, so consent is given for the scopes asked.
-  app.get("/interaction/:uid", async (c) => {
+  app.on(["GET", "POST"], "/interaction/:uid", async (c) => {
     const { incoming, outgoing } = c.env;
     const details = await provider.interactionDetails(incoming, outgoing);
     if (details.uid !== c.req.param("uid")) return c.text("This sign-in has expired. Start again.", 400);
 
+    async function startUpstream(email: string) {
+      try {
+        return c.redirect(await upstream.start(details.uid, { email }));
+      } catch (err) {
+        if (!(err instanceof Refused)) throw err;
+        const result = { error: "access_denied", error_description: err.message };
+        return c.redirect(await provider.interactionResult(incoming, outgoing, result, { mergeWithLastSubmission: false }));
+      }
+    }
+
+    if (c.req.method === "POST") {
+      if (details.prompt.name !== "login") return c.text("This sign-in has expired. Start again.", 400);
+      const form = await c.req.parseBody();
+      const email = typeof form.email === "string" ? form.email.trim() : "";
+      if (!/^[^@\s]+@[^@\s]+$/.test(email)) return c.html(emailPage(details.uid, "Enter your work email."), 400);
+      return startUpstream(email);
+    }
+
     if (details.prompt.name === "login") {
-      const hint = typeof details.params.login_hint === "string" ? { email: details.params.login_hint } : {};
-      return c.redirect(await upstream.start(details.uid, hint));
+      const email = typeof details.params.login_hint === "string" ? details.params.login_hint : "";
+      if (!email) return c.html(emailPage(details.uid));
+      return startUpstream(email);
     }
 
     if (details.prompt.name === "consent") {

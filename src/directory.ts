@@ -78,6 +78,14 @@ export class Directory {
     });
   }
 
+  /** Links the WorkOS organization that holds this organization's company sign-in. */
+  async linkWorkos(orgId: string, workosOrgId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      await q.query("update org set workos_org_id = $2 where id = $1", [orgId, workosOrgId]);
+      await audit(q, orgId, actor, "org.link_workos", orgId, { workos_org_id: workosOrgId });
+    });
+  }
+
   /** True when the address sits on a domain this organization has verified. */
   async emailVerified(orgId: string, email: string) {
     const rows = await this.db.query(

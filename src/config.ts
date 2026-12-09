@@ -13,6 +13,9 @@ const Config = z.object({
   PORT: z.coerce.number().int().default(8080),
   DATABASE_URL: z.string().optional(),
   DATA_DIR: z.string().default("./data"),
+  /** WorkOS, for company sign-in. Optional: without it, Treadle needs another upstream. */
+  WORKOS_CLIENT_ID: z.string().optional(),
+  WORKOS_API_KEY: z.string().optional(),
   /** The products that sign people in, as a JSON list of OpenID Connect client settings. */
   TREADLE_CLIENTS: z
     .string()

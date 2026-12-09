@@ -47,7 +47,12 @@ export async function startTreadle() {
 }
 
 /** Walks the browser side of a sign-in, keeping cookies, until Treadle redirects back to the product. */
-export async function signIn(issuer: string, email: string, scope = "openid email profile org") {
+export async function signIn(
+  issuer: string,
+  email: string,
+  scope = "openid email profile org",
+  opts: { hint?: boolean } = {},
+) {
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const nonce = randomBytes(8).toString("hex");
@@ -61,7 +66,7 @@ export async function signIn(issuer: string, email: string, scope = "openid emai
     state: "s1",
     code_challenge: challenge,
     code_challenge_method: "S256",
-    login_hint: email,
+    ...(opts.hint === false ? {} : { login_hint: email }),
   })}`;
   for (let i = 0; i < 20; i++) {
     if (url.startsWith(CLIENT.redirect_uris[0]!)) return { callback: new URL(url), verifier, nonce };
@@ -73,6 +78,21 @@ export async function signIn(issuer: string, email: string, scope = "openid emai
       const [pair] = c.split(";");
       const [k, ...v] = pair!.split("=");
       jar.set(k!.trim(), v.join("="));
+    }
+    if (res.status === 200 && res.headers.get("content-type")?.startsWith("text/html")) {
+      const action = /action="([^"]+)"/.exec(await res.text())?.[1];
+      if (!action) throw new Error(`no form at ${url}`);
+      const posted = await fetch(new URL(action, url), {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; "),
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ email }),
+      });
+      url = new URL(posted.headers.get("location")!, url).toString();
+      continue;
     }
     const next = res.headers.get("location");
     if (!next) throw new Error(`sign-in stopped at ${url}: ${res.status} ${await res.text()}`);
