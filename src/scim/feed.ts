@@ -21,6 +21,18 @@ interface Product {
   scim_token: string;
 }
 
+export interface ProductStatus {
+  id: string;
+  name: string;
+  scim_url: string;
+  created_at: string;
+  last_push: string | null;
+  waiting: number;
+  last_error: string | null;
+  people: number;
+  roles: number;
+}
+
 interface Job {
   id: string;
   product_id: string;
@@ -103,10 +115,64 @@ export class ScimFeed {
   }
 
   products(orgId: string) {
-    return this.db.query<{ id: string; name: string; scim_url: string }>(
-      "select id, name, scim_url from product where org_id = $1 order by lower(name)",
+    return this.db.query<ProductStatus>(
+      `select p.id, p.name, p.scim_url, p.created_at,
+         (select max(done_at) from scim_job j where j.product_id = p.id) as last_push,
+         (select count(*)::int from scim_job j where j.product_id = p.id and j.done_at is null) as waiting,
+         (select last_error from scim_job j where j.product_id = p.id and j.done_at is null and last_error is not null
+            order by j.id desc limit 1) as last_error,
+         (select count(*)::int from scim_link l where l.product_id = p.id and l.kind = 'person') as people,
+         (select count(*)::int from scim_link l where l.product_id = p.id and l.kind = 'role') as roles
+       from product p where p.org_id = $1 order by lower(p.name)`,
       [orgId],
     );
+  }
+
+  /** For each product, whether this person's or role's last change has got through. */
+  async subjectStatus(orgId: string, subjectId: string) {
+    return this.db.query<{ product: string; waiting: boolean; last_error: string | null; reached: string | null }>(
+      `select p.name as product,
+         exists (select 1 from scim_job j where j.product_id = p.id and j.subject_id = $2 and j.done_at is null) as waiting,
+         (select last_error from scim_job j where j.product_id = p.id and j.subject_id = $2 and j.done_at is null limit 1) as last_error,
+         (select max(done_at) from scim_job j where j.product_id = p.id and j.subject_id = $2) as reached
+       from product p where p.org_id = $1 order by lower(p.name)`,
+      [orgId, subjectId],
+    );
+  }
+
+  /** Swaps the token Treadle sends to a product, and tries every waiting push again now. */
+  async replaceToken(orgId: string, productId: string, token: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const rows = await q.query("update product set scim_token = $3 where id = $2 and org_id = $1 returning 1", [
+        orgId,
+        productId,
+        token,
+      ]);
+      if (!rows.length) throw new Error("no such product");
+      await q.query("update scim_job set next_at = now() where product_id = $1 and done_at is null", [productId]);
+      await q.query(
+        "insert into audit (org_id, actor, action, subject, detail) values ($1, $2, 'product.token', $3, '{}')",
+        [orgId, actor, productId],
+      );
+    });
+  }
+
+  /** Sends every role to one product again, which puts right anything that drifted there. */
+  async resend(orgId: string, productId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const rows = await q.query(
+        `insert into scim_job (product_id, kind, subject_id)
+         select p.id, 'role', r.id from product p join role r on r.org_id = p.org_id
+         where p.id = $2 and p.org_id = $1
+         on conflict (product_id, kind, subject_id) where done_at is null do update set next_at = now() returning 1`,
+        [orgId, productId],
+      );
+      if (!rows.length) return;
+      await q.query(
+        "insert into audit (org_id, actor, action, subject, detail) values ($1, $2, 'product.resend', $3, '{}')",
+        [orgId, actor, productId],
+      );
+    });
   }
 
   /** Pushes that have not got through yet, for an organization's admins to see. */

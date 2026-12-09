@@ -32,7 +32,10 @@ export async function startTreadle() {
       return { orgId: t.orgId, email, idpSubject: `idp|${email}`, name: "Ana Lima" };
     },
   };
-  const t = { issuer, db, orgId: "", ...(await createTreadle({ issuer, db, clients: [CLIENT], upstream })) };
+  /** DNS TXT records the fake lookup answers with, by domain. */
+  const txt = new Map<string, string[][]>();
+  const lookup = async (name: string) => txt.get(name) ?? [];
+  const t = { issuer, db, txt, orgId: "", ...(await createTreadle({ issuer, db, clients: [CLIENT], upstream, lookup, upstreamName: "WorkOS" })) };
   await new Promise<void>((r) => t.server.listen(port, "127.0.0.1", r));
   const org = await t.directory.createOrg("Acme", "system");
   t.orgId = org.id;

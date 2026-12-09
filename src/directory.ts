@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Db, Queryable } from "./db/index.js";
 
 export interface Org {
@@ -20,6 +21,23 @@ export interface Role {
   source: "local" | "directory";
 }
 
+export interface PersonRow extends Person {
+  created_at: string;
+  last_sign_in_at: string | null;
+  roles: string[];
+}
+
+export interface RoleRow extends Role {
+  admins: boolean;
+  directory_id: string | null;
+  directory_group_id: string | null;
+  holders: number;
+}
+
+/** Active and signed in, added but never signed in, or deactivated. */
+export const personState = (p: { active: boolean; last_sign_in_at: string | null }) =>
+  !p.active ? "Deactivated" : p.last_sign_in_at ? "Active" : "Invited";
+
 /** What a sign-in upstream (WorkOS, email) says about the person. */
 export interface SignIn {
   orgId: string;
@@ -29,6 +47,33 @@ export interface SignIn {
 }
 
 export class Refused extends Error {}
+
+export interface AuditEntry {
+  at: string;
+  actor: string;
+  action: string;
+  subject: string;
+  detail: Record<string, unknown>;
+}
+
+export interface AuditFilter {
+  newestFirst?: boolean;
+  limit?: number;
+  /** Exactly this actor. */
+  actor?: string;
+  /** Actors that start with this, such as "directory:". */
+  actorPrefix?: string;
+  /** Actions that start with this, such as "role." */
+  action?: string;
+  /** Changes to this person or role, or about this person. */
+  about?: string;
+  since?: Date;
+  before?: Date;
+  hideSignIns?: boolean;
+}
+
+/** The DNS lookup domain checks use. Tests pass their own. */
+export type TxtLookup = (name: string) => Promise<string[][]>;
 
 /** Who made a change, as shown in the audit log: a person id, "directory:<id>" or "system". */
 export type Actor = string;
@@ -92,6 +137,14 @@ export class Directory {
     });
   }
 
+  async org(orgId: string) {
+    const [o] = await this.db.query<{ id: string; name: string; workos_org_id: string | null; created_at: string }>(
+      "select id, name, workos_org_id, created_at from org where id = $1",
+      [orgId],
+    );
+    return o;
+  }
+
   /** True when the address sits on a domain this organization has verified. */
   async emailVerified(orgId: string, email: string) {
     const rows = await this.db.query(
@@ -135,14 +188,15 @@ export class Directory {
         await audit(q, s.orgId, "system", "person.create", p!.id, { email: s.email, via: "sign-in" });
       }
       if (!p!.active) throw new Refused("this person has been deactivated");
+      await q.query("update person set last_sign_in_at = now() where id = $1", [p!.id]);
       await audit(q, s.orgId, p!.id, "person.sign_in", p!.id);
       return p!;
     });
   }
 
-  async person(id: string): Promise<(Person & { org_name: string }) | undefined> {
-    const [p] = await this.db.query<Person & { org_name: string }>(
-      `select p.id, p.org_id, p.email, p.name, p.active, o.name as org_name
+  async person(id: string) {
+    const [p] = await this.db.query<Omit<PersonRow, "roles"> & { org_name: string; idp_subject: string | null }>(
+      `select p.id, p.org_id, p.email, p.name, p.active, p.created_at, p.last_sign_in_at, p.idp_subject, o.name as org_name
        from person p join org o on o.id = p.org_id where p.id = $1`,
       [id],
     );
@@ -166,6 +220,8 @@ export class Directory {
         "delete from role_holder where person_id = $1 returning role_id",
         [personId],
       );
+      // Their sessions, grants and tokens go too, so no product keeps them signed in.
+      await q.query("delete from oidc_store where payload->>'accountId' = $1", [personId]);
       await audit(q, p.org_id, actor, "person.deactivate", personId);
       await enqueue(q, p.org_id, "person", personId);
       for (const { role_id } of held) await enqueue(q, p.org_id, "role", role_id);
@@ -223,8 +279,8 @@ export class Directory {
       if (!p) throw new Refused("the person is not in this role's organization");
       if (!p.active) throw new Refused("a deactivated person cannot hold a role");
       const added = await q.query(
-        "insert into role_holder (role_id, person_id) values ($1, $2) on conflict do nothing returning 1",
-        [roleId, personId],
+        "insert into role_holder (role_id, person_id, given_by) values ($1, $2, $3) on conflict do nothing returning 1",
+        [roleId, personId, actor],
       );
       if (added.length) {
         await audit(q, r.org_id, actor, "role.grant", roleId, { person: personId });
@@ -261,11 +317,26 @@ export class Directory {
     return rows.map((r) => r.person_id);
   }
 
-  async auditLog(orgId: string, opts: { newestFirst?: boolean; limit?: number } = {}) {
-    return this.db.query<{ at: string; actor: string; action: string; subject: string; detail: Record<string, unknown> }>(
-      `select at, actor, action, subject, detail from audit where org_id = $1
-       order by id ${opts.newestFirst ? "desc" : "asc"} limit $2`,
-      [orgId, opts.limit ?? 10_000],
+  /** The audit log, filtered by who, by kind of change, and by time. */
+  async auditLog(orgId: string, opts: AuditFilter = {}) {
+    const where = ["org_id = $1"];
+    const args: unknown[] = [orgId];
+    const add = (sql: string, v: unknown) => {
+      args.push(v);
+      where.push(sql.replaceAll("?", `$${args.length}`));
+    };
+    if (opts.actor) add("actor = ?", opts.actor);
+    if (opts.actorPrefix) add("actor like ?", `${opts.actorPrefix}%`);
+    if (opts.action) add("action like ?", `${opts.action}%`);
+    if (opts.about) add("(subject = ? or detail->>'person' = ?)", opts.about);
+    if (opts.since) add("at >= ?", opts.since);
+    if (opts.before) add("at < ?", opts.before);
+    if (opts.hideSignIns) where.push("action <> 'person.sign_in'");
+    args.push(opts.limit ?? 10_000);
+    return this.db.query<AuditEntry>(
+      `select at, actor, action, subject, detail from audit where ${where.join(" and ")}
+       order by id ${opts.newestFirst ? "desc" : "asc"} limit $${args.length}`,
+      args,
     );
   }
 
@@ -392,8 +463,8 @@ export class Directory {
   }
 
   people(orgId: string) {
-    return this.db.query<Person & { roles: string[] }>(
-      `select p.id, p.org_id, p.email, p.name, p.active,
+    return this.db.query<PersonRow>(
+      `select p.id, p.org_id, p.email, p.name, p.active, p.created_at, p.last_sign_in_at,
          coalesce(array_agg(r.label order by r.label) filter (where r.id is not null), '{}') as roles
        from person p
        left join role_holder h on h.person_id = p.id
@@ -404,12 +475,108 @@ export class Directory {
   }
 
   roles(orgId: string) {
-    return this.db.query<Role & { admins: boolean; holders: number }>(
-      `select r.id, r.org_id, r.label, r.source, r.admins, count(h.person_id)::int as holders
+    return this.db.query<RoleRow>(
+      `select r.id, r.org_id, r.label, r.source, r.admins, r.directory_id, r.directory_group_id,
+         count(h.person_id)::int as holders
        from role r left join role_holder h on h.role_id = r.id
        where r.org_id = $1 and r.deleted_at is null group by r.id order by r.admins desc, lower(r.label)`,
       [orgId],
     );
+  }
+
+  /** Every role label the organization ever had, deleted ones too, for reading the audit log. */
+  async roleLabels(orgId: string) {
+    const rows = await this.db.query<{ id: string; label: string }>("select id, label from role where org_id = $1", [
+      orgId,
+    ]);
+    return new Map(rows.map((r) => [r.id, r.label]));
+  }
+
+  /** The roles a person holds, with who gave each and since when. */
+  heldRoles(personId: string) {
+    return this.db.query<{ id: string; label: string; source: "local" | "directory"; admins: boolean; since: string; given_by: string | null }>(
+      `select r.id, r.label, r.source, r.admins, h.since, h.given_by
+       from role_holder h join role r on r.id = h.role_id and r.deleted_at is null
+       where h.person_id = $1 order by lower(r.label)`,
+      [personId],
+    );
+  }
+
+  /** The people who hold a role, with since when. */
+  holdersOf(roleId: string) {
+    return this.db.query<PersonRow & { since: string; given_by: string | null }>(
+      `select p.id, p.org_id, p.email, p.name, p.active, p.created_at, p.last_sign_in_at, '{}'::text[] as roles,
+         h.since, h.given_by
+       from role_holder h join person p on p.id = h.person_id where h.role_id = $1 order by lower(p.email)`,
+      [roleId],
+    );
+  }
+
+  /** The person's signed-in sessions, newest first. */
+  async sessions(personId: string) {
+    const rows = await this.db.query<{ id: string; payload: { loginTs?: number }; expires_at: string | null }>(
+      `select id, payload, expires_at from oidc_store
+       where model = 'Session' and payload->>'accountId' = $1 and (expires_at is null or expires_at > now())`,
+      [personId],
+    );
+    return rows
+      .map((r) => ({ id: r.id, since: r.payload.loginTs ? new Date(r.payload.loginTs * 1000) : undefined, expires: r.expires_at }))
+      .sort((a, b) => (b.since?.getTime() ?? 0) - (a.since?.getTime() ?? 0));
+  }
+
+  /** Signs a person out everywhere: sessions, grants and tokens. */
+  async endSessions(personId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const [p] = await q.query<{ org_id: string }>("select org_id from person where id = $1", [personId]);
+      if (!p) throw new Refused("no such person");
+      await q.query("delete from oidc_store where payload->>'accountId' = $1", [personId]);
+      await audit(q, p.org_id, actor, "person.sign_out", personId);
+    });
+  }
+
+  /** Verified domains and open claims. */
+  async domains(orgId: string) {
+    const verified = await this.db.query<{ domain: string; verified_at: string }>(
+      "select domain, verified_at from org_domain where org_id = $1 and verified_at is not null order by domain",
+      [orgId],
+    );
+    const claims = await this.db.query<{ domain: string; token: string; created_at: string; checked_at: string | null }>(
+      `select c.domain, c.token, c.created_at, c.checked_at from domain_claim c
+       where c.org_id = $1 and not exists (select 1 from org_domain d where d.domain = c.domain and d.org_id = c.org_id and d.verified_at is not null)
+       order by c.domain`,
+      [orgId],
+    );
+    return { verified, claims };
+  }
+
+  /** Starts proving a domain: the organization puts the returned value in a DNS TXT record. */
+  async claimDomain(orgId: string, domain: string, actor: Actor) {
+    const d = domain.trim().toLowerCase().replace(/\.$/, "");
+    if (!/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d)) throw new Refused("that is not a domain name");
+    const token = `treadle-verify=${randomBytes(16).toString("base64url")}`;
+    return this.db.tx(async (q) => {
+      const [row] = await q.query<{ token: string }>(
+        `insert into domain_claim (org_id, domain, token) values ($1, $2, $3)
+         on conflict (org_id, domain) do update set org_id = excluded.org_id returning token`,
+        [orgId, d, token],
+      );
+      await audit(q, orgId, actor, "domain.claim", d);
+      return { domain: d, token: row!.token };
+    });
+  }
+
+  /** Looks for the claim's TXT record and verifies the domain when it is there. */
+  async checkDomain(orgId: string, domain: string, actor: Actor, lookup: TxtLookup) {
+    const [claim] = await this.db.query<{ token: string }>(
+      "select token from domain_claim where org_id = $1 and domain = $2",
+      [orgId, domain],
+    );
+    if (!claim) throw new Refused("no such domain claim");
+    await this.db.query("update domain_claim set checked_at = now() where org_id = $1 and domain = $2", [orgId, domain]);
+    const records = await lookup(domain).catch(() => [] as string[][]);
+    if (!records.some((parts) => parts.join("") === claim.token)) return false;
+    await this.verifyDomain(orgId, domain, actor);
+    return true;
   }
 
   async role(roleId: string) {

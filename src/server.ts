@@ -5,7 +5,11 @@ import { loadConfig } from "./config.js";
 import { openDb, type Db } from "./db/index.js";
 import { Directory, Refused } from "./directory.js";
 import { createApp } from "./http/app.js";
-import { ADMIN_CLIENT_ID, adminApp } from "./http/admin.js";
+import { adminApp } from "./http/admin/index.js";
+import { SELF_CLIENT_ID, SELF_PAGES } from "./http/own-sign-in.js";
+import { assets } from "./http/ui.js";
+import { resolveTxt } from "node:dns/promises";
+import type { TxtLookup } from "./directory.js";
 import { secret } from "./oidc/keys.js";
 import { randomBytes } from "node:crypto";
 import { createProvider } from "./oidc/provider.js";
@@ -14,28 +18,51 @@ import { DirectorySync } from "./upstreams/directory-sync.js";
 import { WorkosUpstream } from "./upstreams/workos.js";
 import type { Upstream } from "./upstream.js";
 
-const own = /^\/(healthz$|sso\/|interaction\/|admin(\/|$))/;
+const own = /^\/(healthz$|sso\/|interaction\/|assets\/|(admin|account|instance)(\/|$))/;
 
 /** One server: Treadle's own pages, and the OpenID Connect provider for everything else. */
-export async function createTreadle(opts: { issuer: string; db: Db; clients: ClientMetadata[]; upstream: Upstream }) {
+export async function createTreadle(opts: {
+  issuer: string;
+  db: Db;
+  clients: ClientMetadata[];
+  upstream: Upstream;
+  /** The company sign-in's name, such as "WorkOS", when there is one. */
+  upstreamName?: string;
+  directorySync?: boolean;
+  lookup?: TxtLookup;
+}) {
   const directory = new Directory(opts.db);
   const feed = new ScimFeed(opts.db);
-  // The admin pages are a client of Treadle's own provider, like any product.
-  const adminSecret = await secret(opts.db, "admin.client.secret", () => randomBytes(32).toString("base64url"));
-  const sessionKey = await secret(opts.db, "admin.session.key", () => randomBytes(32).toString("base64url"));
-  const adminClient: ClientMetadata = {
-    client_id: ADMIN_CLIENT_ID,
-    client_secret: adminSecret,
-    redirect_uris: [new URL("/admin/callback", opts.issuer).toString()],
+  // Treadle's own pages are a client of Treadle's own provider, like any product.
+  const clientSecret = await secret(opts.db, "self.client.secret", () => randomBytes(32).toString("base64url"));
+  const sessionKey = await secret(opts.db, "self.session.key", () => randomBytes(32).toString("base64url"));
+  const selfClient: ClientMetadata = {
+    client_id: SELF_CLIENT_ID,
+    client_secret: clientSecret,
+    redirect_uris: SELF_PAGES.map((base) => new URL(`${base}/callback`, opts.issuer).toString()),
   };
   const provider = await createProvider({
     issuer: opts.issuer,
     db: opts.db,
     directory,
-    clients: [...opts.clients, adminClient],
+    clients: [...opts.clients, selfClient],
   });
   const app = createApp({ provider, directory, upstream: opts.upstream });
-  app.route("/", adminApp({ issuer: opts.issuer, directory, feed, clientSecret: adminSecret, sessionKey }));
+  assets(app);
+  app.route(
+    "/",
+    adminApp({
+      issuer: opts.issuer,
+      directory,
+      feed,
+      clientSecret,
+      sessionKey,
+      lookup: opts.lookup ?? resolveTxt,
+      upstreamName: opts.upstreamName,
+      directorySync: opts.directorySync ?? false,
+      secure: opts.issuer.startsWith("https:"),
+    }),
+  );
   const pages = getRequestListener(app.fetch);
   const oidc = provider.callback();
   const server: Server = createServer((req, res) => {
@@ -69,6 +96,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             redirectUri: new URL("/sso/callback", config.ISSUER).toString(),
           })
         : noUpstream,
+    upstreamName: config.WORKOS_CLIENT_ID && config.WORKOS_API_KEY ? "WorkOS" : undefined,
+    directorySync: Boolean(config.WORKOS_API_KEY),
   });
   feed.start();
   if (config.WORKOS_API_KEY) new DirectorySync(db, directory, { apiKey: config.WORKOS_API_KEY }).start();
