@@ -3,6 +3,7 @@ import { openDb, type Db } from "../src/db/index.js";
 import { Directory } from "../src/directory.js";
 import { ScimFeed } from "../src/scim/feed.js";
 import { fakeScim } from "./fake-scim.js";
+import { testSealer } from "./helpers.js";
 
 let db: Db;
 let dir: Directory;
@@ -17,7 +18,7 @@ beforeEach(async () => {
   db = await openDb({ inMemory: true });
   dir = new Directory(db);
   product = fakeScim();
-  feed = new ScimFeed(db, product.fetch);
+  feed = new ScimFeed(db, testSealer(), product.fetch);
   orgId = (await dir.createOrg("Acme", "system")).id;
   await dir.verifyDomain(orgId, "acme.test", "system");
   admin = (await dir.signIn({ orgId, email: "admin@acme.test", idpSubject: "0" })).id;

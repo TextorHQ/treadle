@@ -4,6 +4,7 @@ import { Directory } from "../src/directory.js";
 import { DirectorySync } from "../src/upstreams/directory-sync.js";
 import { ScimFeed } from "../src/scim/feed.js";
 import { fakeScim } from "./fake-scim.js";
+import { testSealer } from "./helpers.js";
 
 let db: Db;
 let dir: Directory;
@@ -110,7 +111,7 @@ describe("directory sync", () => {
 
   it("pushes a directory removal on to products", async () => {
     const product = fakeScim();
-    const feed = new ScimFeed(db, product.fetch);
+    const feed = new ScimFeed(db, testSealer(), product.fetch);
     await feed.addProduct(orgId, { name: "Mordant", scimUrl: "https://product.test/scim/v2", scimToken: "product-token" }, "system");
     emit("dsync.group.user_added", { directory_id: "dir_1", user: user("ana@acme.test"), group });
     await sync.poll();

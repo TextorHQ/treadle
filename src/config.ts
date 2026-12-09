@@ -15,6 +15,8 @@ const Config = z.object({
   PORT: z.coerce.number().int().default(8080),
   DATABASE_URL: z.string().optional(),
   DATA_DIR: z.string().default("./data"),
+  /** 32 random bytes in base64url. Seals SCIM tokens and Treadle's own keys in the database. Without it, a key file in DATA_DIR. */
+  TREADLE_KEY: z.string().optional(),
   /** WorkOS, for company sign-in. Optional: without it, Treadle needs another upstream. */
   WORKOS_CLIENT_ID: z.string().optional(),
   WORKOS_API_KEY: z.string().optional(),
