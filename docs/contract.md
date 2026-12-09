@@ -18,7 +18,7 @@ The words "must", "must not" and "should" mean what [RFC 2119](https://www.rfc-e
 ### Set-up
 
 - The product is set up with **one issuer** per organization, or one for the whole instance. It reads everything else from `{issuer}/.well-known/openid-configuration` ([OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)).
-- For Textor hosted, the issuer is `https://treadle.textorhq.com`. A product must not hard-code it.
+- For Textor hosted, the issuer is `https://id.textorhq.com`. A product must not hard-code it.
 - Flow: authorization code with PKCE (`S256`), as [OAuth 2.1](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/) requires. No implicit flow, no password grant.
 - Web apps are confidential clients (`client_secret_basic` or `private_key_jwt`). Phone apps are public clients that follow [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252): the system browser, never an embedded web view, and a claimed `https` redirect or a private-use scheme.
 - Scopes the product asks for: `openid email profile org`.
