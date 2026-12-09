@@ -6,6 +6,7 @@ import { openDb, type Db } from "./db/index.js";
 import { Directory } from "./directory.js";
 import { createApp } from "./http/app.js";
 import { createProvider } from "./oidc/provider.js";
+import { ScimFeed } from "./scim/feed.js";
 import type { Upstream } from "./upstream.js";
 
 const own = /^\/(healthz$|sso\/|interaction\/)/;
@@ -21,7 +22,8 @@ export async function createTreadle(opts: { issuer: string; db: Db; clients: Cli
     if (own.test(new URL(req.url ?? "/", "http://x").pathname)) return pages(req, res);
     return oidc(req, res);
   });
-  return { server, directory, provider };
+  const feed = new ScimFeed(opts.db);
+  return { server, directory, provider, feed };
 }
 
 const noUpstream: Upstream = {
@@ -36,11 +38,12 @@ const noUpstream: Upstream = {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadConfig();
   const db = await openDb({ databaseUrl: config.DATABASE_URL, dataDir: config.DATA_DIR });
-  const { server } = await createTreadle({
+  const { server, feed } = await createTreadle({
     issuer: config.ISSUER,
     db,
     clients: config.TREADLE_CLIENTS,
     upstream: noUpstream,
   });
+  feed.start();
   server.listen(config.PORT, () => console.log(`treadle listening on ${config.PORT} as ${config.ISSUER}`));
 }
