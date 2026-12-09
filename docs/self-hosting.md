@@ -24,6 +24,8 @@ docker exec <container> node dist/cli.js org create --name "Acme" --domain acme.
 
 Check that the organization owns the domain first: anyone with an address on it can sign in. `--workos` links the organization's WorkOS organization, for company sign-in and Directory Sync.
 
+The first organization you make is the home organization. Its first admin also holds its Operators role, and so can open `{ISSUER}/instance`: the issuer, signing keys, database, plug-ins, products, and every organization with counts but never names of people. Operators can add organizations there too. Operators is an ordinary role: the home organization's admins give it and take it away, and it always keeps one holder.
+
 Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organization's Admins role. From there they add people, roles and products, prove more domains with a DNS TXT record, and read or download everything that changed. An organization always keeps at least one admin.
 
 Anyone can see their own roles, sessions and history at `{ISSUER}/account`, and download it as JSON.
