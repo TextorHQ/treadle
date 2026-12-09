@@ -1,0 +1,231 @@
+import type { Db, Queryable } from "./db/index.js";
+
+export interface Org {
+  id: string;
+  name: string;
+}
+
+export interface Person {
+  id: string;
+  org_id: string;
+  email: string;
+  name: string | null;
+  active: boolean;
+}
+
+export interface Role {
+  id: string;
+  org_id: string;
+  label: string;
+  source: "local" | "directory";
+}
+
+/** What a sign-in upstream (WorkOS, email) says about the person. */
+export interface SignIn {
+  orgId: string;
+  email: string;
+  idpSubject: string;
+  name?: string;
+}
+
+export class Refused extends Error {}
+
+/** Who made a change, as shown in the audit log: a person id, "directory:<id>" or "system". */
+export type Actor = string;
+
+const audit = (q: Queryable, orgId: string, actor: Actor, action: string, subject: string, detail: object = {}) =>
+  q.query("insert into audit (org_id, actor, action, subject, detail) values ($1, $2, $3, $4, $5)", [
+    orgId,
+    actor,
+    action,
+    subject,
+    JSON.stringify(detail),
+  ]);
+
+const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+
+/** Organizations, people and roles. Every change writes an audit row in the same transaction. */
+export class Directory {
+  constructor(private db: Db) {}
+
+  async createOrg(name: string, actor: Actor): Promise<Org> {
+    return this.db.tx(async (q) => {
+      const [org] = await q.query<Org>("insert into org (name) values ($1) returning id, name", [name]);
+      await audit(q, org!.id, actor, "org.create", org!.id, { name });
+      return org!;
+    });
+  }
+
+  async verifyDomain(orgId: string, domain: string, actor: Actor) {
+    const d = domain.toLowerCase();
+    await this.db.tx(async (q) => {
+      await q.query(
+        `insert into org_domain (org_id, domain, verified_at) values ($1, $2, now())
+         on conflict (domain) do update set verified_at = now() where org_domain.org_id = excluded.org_id`,
+        [orgId, d],
+      );
+      const [row] = await q.query<{ org_id: string }>("select org_id from org_domain where domain = $1", [d]);
+      if (row?.org_id !== orgId) throw new Refused(`${d} belongs to another organization`);
+      await audit(q, orgId, actor, "domain.verify", d);
+    });
+  }
+
+  /** True when the address sits on a domain this organization has verified. */
+  async emailVerified(orgId: string, email: string) {
+    const rows = await this.db.query(
+      "select 1 from org_domain where org_id = $1 and domain = $2 and verified_at is not null",
+      [orgId, domainOf(email)],
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * The person a sign-in belongs to. Matches on the provider's id first, then on a verified email.
+   * A new person is added only when their email is on a verified domain of the organization.
+   * A deactivated person is refused.
+   */
+  async signIn(s: SignIn): Promise<Person> {
+    const verified = await this.emailVerified(s.orgId, s.email);
+    return this.db.tx(async (q) => {
+      const cols = "id, org_id, email, name, active";
+      let [p] = await q.query<Person>(`select ${cols} from person where org_id = $1 and idp_subject = $2`, [
+        s.orgId,
+        s.idpSubject,
+      ]);
+      if (!p && verified) {
+        [p] = await q.query<Person>(
+          `update person set idp_subject = $3 where org_id = $1 and lower(email) = lower($2) and idp_subject is null
+           returning ${cols}`,
+          [s.orgId, s.email, s.idpSubject],
+        );
+      }
+      if (!p) {
+        if (!verified) throw new Refused("this email is not on a domain the organization has verified");
+        const taken = await q.query("select 1 from person where org_id = $1 and lower(email) = lower($2)", [
+          s.orgId,
+          s.email,
+        ]);
+        if (taken.length) throw new Refused("this email already belongs to a different sign-in");
+        [p] = await q.query<Person>(
+          `insert into person (org_id, email, name, idp_subject) values ($1, $2, $3, $4) returning ${cols}`,
+          [s.orgId, s.email, s.name ?? null, s.idpSubject],
+        );
+        await audit(q, s.orgId, "system", "person.create", p!.id, { email: s.email, via: "sign-in" });
+      }
+      if (!p!.active) throw new Refused("this person has been deactivated");
+      await audit(q, s.orgId, p!.id, "person.sign_in", p!.id);
+      return p!;
+    });
+  }
+
+  async person(id: string): Promise<(Person & { org_name: string }) | undefined> {
+    const [p] = await this.db.query<Person & { org_name: string }>(
+      `select p.id, p.org_id, p.email, p.name, p.active, o.name as org_name
+       from person p join org o on o.id = p.org_id where p.id = $1`,
+      [id],
+    );
+    return p;
+  }
+
+  /** Deactivates a person: they hold no role and cannot sign in. */
+  async deactivate(personId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const [p] = await q.query<{ org_id: string }>(
+        "update person set active = false where id = $1 returning org_id",
+        [personId],
+      );
+      if (!p) throw new Refused("no such person");
+      await q.query("delete from role_holder where person_id = $1", [personId]);
+      await audit(q, p.org_id, actor, "person.deactivate", personId);
+    });
+  }
+
+  async createRole(orgId: string, label: string, actor: Actor, directoryGroupId?: string): Promise<Role> {
+    return this.db.tx(async (q) => {
+      const [r] = await q.query<Role>(
+        `insert into role (org_id, label, source, directory_group_id) values ($1, $2, $3, $4)
+         returning id, org_id, label, source`,
+        [orgId, label, directoryGroupId ? "directory" : "local", directoryGroupId ?? null],
+      );
+      await audit(q, orgId, actor, "role.create", r!.id, { label });
+      return r!;
+    });
+  }
+
+  async renameRole(roleId: string, label: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const r = await this.liveRole(q, roleId);
+      await q.query("update role set label = $2 where id = $1", [roleId, label]);
+      await audit(q, r.org_id, actor, "role.rename", roleId, { from: r.label, to: label });
+    });
+  }
+
+  /** Deletes a role: it holds nobody, and its row stays so nothing reuses it. */
+  async deleteRole(roleId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const r = await this.liveRole(q, roleId);
+      await q.query("delete from role_holder where role_id = $1", [roleId]);
+      await q.query("update role set deleted_at = now() where id = $1", [roleId]);
+      await audit(q, r.org_id, actor, "role.delete", roleId);
+    });
+  }
+
+  async grant(roleId: string, personId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const r = await this.liveRole(q, roleId);
+      if ((r.source === "directory") !== actor.startsWith("directory:"))
+        throw new Refused("a role is fed by its directory or edited by an admin, never both");
+      const [p] = await q.query<{ active: boolean }>("select active from person where id = $1 and org_id = $2", [
+        personId,
+        r.org_id,
+      ]);
+      if (!p) throw new Refused("the person is not in this role's organization");
+      if (!p.active) throw new Refused("a deactivated person cannot hold a role");
+      const added = await q.query(
+        "insert into role_holder (role_id, person_id) values ($1, $2) on conflict do nothing returning 1",
+        [roleId, personId],
+      );
+      if (added.length) await audit(q, r.org_id, actor, "role.grant", roleId, { person: personId });
+    });
+  }
+
+  async revoke(roleId: string, personId: string, actor: Actor) {
+    await this.db.tx(async (q) => {
+      const [r] = await q.query<{ org_id: string; source: string }>("select org_id, source from role where id = $1", [
+        roleId,
+      ]);
+      if (!r) throw new Refused("no such role");
+      if ((r.source === "directory") !== actor.startsWith("directory:"))
+        throw new Refused("a role is fed by its directory or edited by an admin, never both");
+      const gone = await q.query("delete from role_holder where role_id = $1 and person_id = $2 returning 1", [
+        roleId,
+        personId,
+      ]);
+      if (gone.length) await audit(q, r.org_id, actor, "role.revoke", roleId, { person: personId });
+    });
+  }
+
+  async holders(roleId: string): Promise<string[]> {
+    const rows = await this.db.query<{ person_id: string }>(
+      "select person_id from role_holder where role_id = $1 order by person_id",
+      [roleId],
+    );
+    return rows.map((r) => r.person_id);
+  }
+
+  async auditLog(orgId: string) {
+    return this.db.query<{ actor: string; action: string; subject: string; detail: Record<string, unknown> }>(
+      "select actor, action, subject, detail from audit where org_id = $1 order by id",
+      [orgId],
+    );
+  }
+
+  private async liveRole(q: Queryable, roleId: string) {
+    const [r] = await q.query<Role & { deleted_at: string | null }>(
+      "select id, org_id, label, source, deleted_at from role where id = $1",
+      [roleId],
+    );
+    if (!r || r.deleted_at) throw new Refused("no such role");
+    return r;
+  }
+}
