@@ -14,6 +14,7 @@ const blob = "https://github.com/TextorHQ/treadle/blob/main";
 const pages = [
   { src: "docs/brief.md", slug: "brief", title: "What Treadle is", description: "What Treadle owns, the principles it keeps and the first steps." },
   { src: "docs/contract.md", slug: "contract", title: "The contract", description: "The OpenID Connect claims and the SCIM profile a Textor product accepts." },
+  { src: "docs/workos.md", slug: "workos", title: "WorkOS findings", description: "What WorkOS costs, where it hosts data and how it is managed." },
   { src: "ICONS.md", slug: "icons", title: "The mark", description: "The treadle, the name and the rules for using them." },
   { src: "CONTRIBUTING.md", slug: "contributing", title: "Contributing", description: "How to report bugs, propose changes and send them." },
   { src: "SECURITY.md", slug: "security", title: "Security", description: "How to report a vulnerability privately." },
