@@ -41,6 +41,7 @@ A self-hoster points the same two seams at their own provider (Keycloak, Okta, E
 ## Decisions
 
 - **Host:** Treadle runs at `treadle.textorhq.com` for now (Owen, Dec 9, 2026).
+- **Issuer host:** Textor hosted signs people in at `id.textorhq.com` (Textor project, Dec 9, 2026). The docs took `treadle.textorhq.com`, and an issuer can never move once products key people on it, so it gets a name tied to no one product. Not live yet.
 - **Self-hosting:** Treadle is self-hostable from the start (Owen, Dec 9, 2026). WorkOS is an optional plug-in for company sign-in and directories; a self-hoster can run Treadle without it.
 - **Admin screens:** the screens for people, roles and sign-in live in Treadle, and each product links to them (Owen, Dec 9, 2026). A self-hoster who skips Treadle manages roles in their own provider.
 - **Mordant's seams are free:** open source Mordant keeps OpenID Connect sign-in and SCIM free (Owen, Dec 9, 2026). Role holding is part of its security model, so no self-hoster removes leavers by hand.
