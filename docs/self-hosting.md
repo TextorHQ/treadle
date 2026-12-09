@@ -26,6 +26,8 @@ Check that the organization owns the domain first: anyone with an address on it 
 
 Then the admin signs in at `{ISSUER}/admin`. An admin is whoever holds the organization's Admins role. From there they add people, roles and products, prove more domains with a DNS TXT record, and read or download everything that changed. An organization always keeps at least one admin.
 
+Anyone can see their own roles, sessions and history at `{ISSUER}/account`, and download it as JSON.
+
 Deactivating a person, or signing them out everywhere, ends their sessions and tokens at once.
 
 ## Settings
@@ -33,7 +35,7 @@ Deactivating a person, or signing them out everywhere, ends their sessions and t
 | Variable | Needed | What it does |
 |---|---|---|
 | `ISSUER` | yes | The public address products use as the OpenID Connect issuer. Products read `{ISSUER}/.well-known/openid-configuration`. |
-| `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `token_endpoint_auth_method` and `backchannel_logout_uri`. Use `"token_endpoint_auth_method": "none"` for phone apps. |
+| `TREADLE_CLIENTS` | yes | The products that sign people in: a JSON list of `client_id`, `client_secret` (32 characters or more), `redirect_uris`, and optionally `client_name` (shown on the sign-in page), `token_endpoint_auth_method` and `backchannel_logout_uri`. The `client_id` `treadle` is taken by Treadle's own pages. Use `"token_endpoint_auth_method": "none"` for phone apps. |
 | `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | no | Turn on company sign-in and Directory Sync through WorkOS. Add `{ISSUER}/sso/callback` as a redirect URI in WorkOS. Treadle reads directory changes from the WorkOS Events API every five seconds. Without them, no one can sign in yet; email sign-in comes later. |
 | `DATABASE_URL` | no | A Postgres connection string. Without it, Treadle keeps an embedded database in `DATA_DIR`. |
 | `DATA_DIR` | no | Where the embedded database lives. `/data` in the container. |

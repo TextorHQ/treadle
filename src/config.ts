@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 const Client = z.object({
-  client_id: z.string().min(1),
+  client_id: z.string().min(1).refine((id) => id !== "treadle", "client_id treadle is Treadle's own"),
+  /** The product's name, shown on the sign-in page. */
+  client_name: z.string().min(1).optional(),
   client_secret: z.string().min(32).optional(),
   redirect_uris: z.array(z.url()).min(1),
   token_endpoint_auth_method: z.enum(["client_secret_basic", "private_key_jwt", "none"]).default("client_secret_basic"),
