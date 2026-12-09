@@ -96,7 +96,7 @@ export class LogoutFeed {
     this.timer = undefined;
   }
 
-  /** Posts a fresh logout token. The provider's own `backchannelLogout` is not used: see docs/contract.md. */
+  /** Posts a fresh logout token. The provider's own `backchannelLogout` is not used: it gives up after 2.5 seconds and refuses private addresses, which a self-hosted product may have. */
   private async send(clientId: string, personId: string) {
     const client = await this.provider.Client.find(clientId);
     const uri = (client as { backchannelLogoutUri?: string } | undefined)?.backchannelLogoutUri;
